@@ -611,6 +611,8 @@ NAF.Animals = (function () {
         // Fall back down the poses before falling out of the tier.
         const idle = animal.art && animal.art.idle;
         if (idle) return { kind: 'url', src: idle };
+        // Keep supplied artwork first. Use local illustrations for the built-in roster.
+        if (NAF.Friends?.has(animal.id)) return {kind: 'canvas', src: NAF.Friends.portrait(animal.id, pose)};
         // A drawn placeholder beats the emoji font where one exists.
         if (DRAWN[animal.id]) return { kind: 'canvas', src: drawnCanvas(animal.id, pose) };
         return { kind: 'canvas', src: emojiCanvas(animal.emoji, pose) };
@@ -618,7 +620,7 @@ NAF.Animals = (function () {
 
     /** True while any pose of this animal is still on emoji. */
     function isPlaceholder(animal) {
-        return !(animal.art && animal.art.idle);
+        return !(animal.art && animal.art.idle) && !NAF.Friends?.has(animal.id);
     }
 
     /**
@@ -652,7 +654,9 @@ NAF.Animals = (function () {
         const roster = list();
         const mode = NAF.Settings.get('pool');
         if (mode === 'one') {
-            return [findById(NAF.Settings.get('justOneIs')) || roster[0]];
+            // byId also searches other habitats for artwork. A saved favourite
+            // must never bring a Safari animal into the Farm or Aquarium.
+            return [roster.find(a => a.id === NAF.Settings.get('justOneIs')) || roster[0]];
         }
         if (mode === 'four') return roster.slice(0, 4);
         return roster.slice();

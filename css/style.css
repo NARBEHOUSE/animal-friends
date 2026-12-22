@@ -398,6 +398,12 @@ html, body {
 
 .naf-overlay.show { display: flex; }
 
+[data-zone="aquarium"] .naf-overlay:not(.naf-menu) {
+    background: #1688b0 var(--bg-reef, none) center / 100% 100% no-repeat;
+}
+[data-zone="aquarium"] .naf-overlay::before,
+[data-zone="aquarium"] .naf-overlay::after { display: none; }
+
 /* Two slow clouds drifting BEHIND the card. Both need an explicit z-index:
    without one, ::after paints after the card and drifts over the buttons. */
 .naf-overlay::before,
@@ -542,20 +548,54 @@ html, body {
         var(--frame-wall, #b8382f);
 }
 
-/* The tank's wall is GLASS: water behind a frame, with broad highlights down it
-   and a pale band of air along the top. The trim boards become the tank's frame,
-   so they are drawn heavier than the barn's. */
-.naf-barnframe[data-shape="tank"] .naf-card {
-    background:
-        linear-gradient(var(--frame-trim, #e8f7fb) 0 13px, transparent 13px) top / 100% no-repeat,
-        linear-gradient(transparent calc(100% - 13px), var(--frame-trim, #e8f7fb) 0) bottom / 100% no-repeat,
-        /* the air above the water line */
-        linear-gradient(rgba(232, 250, 255, 0.75) 0 26px, transparent 26px) top / 100% no-repeat,
-        /* broad glass highlights */
-        repeating-linear-gradient(90deg,
-            rgba(255, 255, 255, 0.16) 0 26px, rgba(255, 255, 255, 0) 26px 96px),
-        /* the water */
-        linear-gradient(var(--frame-glass, #a8e4f4), var(--frame-wall, #2f7f9e));
+/* Only this menu has a lid. The animals always swim in open water. */
+.naf-barnframe[data-shape="reef"] {
+    --lid-h: clamp(74px, 12vh, 108px);
+    width: min(490px, 90vw);
+    padding: var(--lid-h) clamp(16px, 3vw, 30px) clamp(16px, 3vh, 26px);
+}
+.naf-barnframe[data-shape="reef"]::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--lid-h) - 4px) 0 0;
+    z-index: -1;
+    background: #fff9e9;
+    border: 5px solid var(--frame-edge);
+    border-top: 0;
+    border-radius: 0 0 32px 32px;
+    box-shadow: 0 7px 0 #0a4862, 0 14px 30px #062e4c42;
+}
+.naf-barnframe[data-shape="reef"] .naf-title-above {
+    position: absolute; z-index: 1; top: calc(var(--lid-h) * .31);
+    margin: 0; padding: 0; border: 0;
+    background: none; color: white; box-shadow: none; text-shadow: 0 2px 1px #0d3b50;
+    font: 900 clamp(28px, 5vh, 43px)/1.1 'Trebuchet MS','Segoe UI',sans-serif;
+}
+.naf-barnframe[data-shape="reef"] .naf-roof {
+    position: static; width: 100%; height: auto; aspect-ratio: auto; margin: 0;
+}
+.naf-barnframe[data-shape="reef"] .naf-roof-art {
+    position: absolute; width: 109%; height: var(--lid-h); left: -4.5%; top: 0;
+}
+.naf-barnframe[data-shape="reef"] .naf-roof-cta {
+    position: static; transform: none; width: 100%; background: none;
+    padding: 14px 0 0; color: #193f59; text-shadow: none;
+    font-size: clamp(15px, min(4.4vw, 2.6vh), 22px); font-weight: 600;
+}
+.naf-barnframe[data-shape="reef"] .naf-card,
+.naf-barnframe[data-shape="reef"] .naf-doors {
+    width: 100%; margin: 0; padding: 0; border: 0; background: none; box-shadow: none;
+}
+.naf-barnframe[data-shape="reef"] .naf-doors {
+    margin-top: clamp(18px, 3.3vh, 28px); gap: 18px;
+}
+.naf-barnframe[data-shape="reef"] .naf-hint {
+    margin-top: 20px; color: #264762; text-shadow: none;
+}
+@media (max-height: 520px) and (min-width: 620px) {
+    .naf-barnframe[data-shape="reef"] { width: min(720px, 90vw); --lid-h: 62px; padding: var(--lid-h) 20px 12px; }
+    .naf-barnframe[data-shape="reef"] .naf-doors { margin-top: 16px; gap: 15px; }
+    .naf-barnframe[data-shape="reef"] .naf-hint { margin-top: 14px; }
 }
 
 /* The lodge's wall is a stockade: round poles lashed to two rails. */
@@ -606,18 +646,7 @@ html, body {
     pointer-events: none;
 }
 
-/* The tank's roof is a shallow dome (aspect-ratio 3.5:1 below) rather than a
-   tall gambrel, and the porthole alone already fills most of that height -
-   shrinking the text to fit above the wall read as out of place next to the
-   full-size board on the barn and the lodge. Neither .naf-roof nor
-   .naf-barnframe clip their overflow, so instead this sits in the lower half
-   of the hood - clear of the vent slots across the crown - and is left free
-   to run past the bottom of the shallow roof box into the top of the wall, at
-   the same size as every other zone's board, for a cohesive menu. */
-.naf-barnframe[data-shape="tank"] .naf-roof-cta {
-    top: 62%;
-    bottom: auto;
-}
+/* Aquarium sizing is defined with the reef panel. */
 
 /* The gambrel - a steep lower slope to a knee, then a shallow run to the apex.
    That is the shape that reads as "barn" rather than "house".
@@ -636,9 +665,7 @@ html, body {
     margin-bottom: -5px;
 }
 
-/* A hood is a shallow slab, not a pitch. Given the barn's 2.05 it towered over
-   the tank and pushed the whole frame down under the fit scale. */
-.naf-barnframe[data-shape="tank"] .naf-roof { aspect-ratio: 3.5 / 1; }
+/* Aquarium sizing is defined with the reef panel. */
 
 /* The lodge's roof board carries the same question as the barn's, at the same
    size (see .naf-roof-cta), but the straw roof's own silhouette leaves it a
@@ -1316,7 +1343,7 @@ html, body {
    overflow so the swim travel reads as crossing the visible tank rather than
    sliding in from outside the whole barn-shaped frame. */
 .s2d[data-doors="swim"] .s2d-door { display: none; }
-.s2d[data-doors="swim"] .s2d-barn { overflow: hidden; }
+.s2d[data-doors="swim"] .s2d-barn { overflow: visible; }
 
 .s2d-shake { animation: s2d-shake 120ms linear infinite; }
 

@@ -1,0 +1,86 @@
+/* The illustrated map is confined to the first screen. */
+.naf-menu.naf-overlay { background:#8adcf1; padding:0; font-family:'Trebuchet MS','Segoe UI',sans-serif }
+.naf-menu.naf-overlay::before,.naf-menu.naf-overlay::after { display:none }
+.naf-menu .book-land,.naf-menu .book-land svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.naf-menu .naf-card {
+    display:flex; flex-direction:column; align-items:center; position:relative;
+    width:min(88vw,144vh,1480px); flex:none; text-align:center;
+    background:none; box-shadow:none; border:none; padding:0; color:#184a55;
+}
+.naf-menu .book-title { width:min(73vw,105vh,1060px); line-height:0; margin:0; }
+.naf-menu .book-title svg { width:100%; font:900 111px 'Arial Black','Segoe UI',sans-serif; letter-spacing:-5px }
+.naf-menu .book-greeting {
+    font-weight:900; font-size:clamp(16px,min(2.55vw,4.1vh),48px); margin:0 0 4vh;
+    line-height:1.15; overflow-wrap:anywhere; text-shadow:0 .06em #fff7; color:#1b4755;
+}
+.naf-menu .book-map { width:100% }
+.naf-menu .book-places,.naf-menu .book-links { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(17px,2.3vw,44px) }
+.naf-menu .book-places button {
+    display:flex; flex-direction:column; gap:0; border:clamp(4px,.55vw,9px) solid #fffbed;
+    border-radius:clamp(22px,3vw,53px); background:#a73c38; padding:0;
+    color:#fffcf4; text-align:center; min-width:0; touch-action:manipulation;
+    box-shadow:0 .6vh #633931,0 1.45vh 2vh #11392f40;
+    font:bold clamp(21px,min(3vw,5vh),52px)/1.1 'Arial Rounded MT Bold','Trebuchet MS',sans-serif;
+    overflow:hidden; cursor:pointer;
+}
+.naf-menu .book-places button:nth-child(2) { background:#135781; box-shadow:0 .6vh #173a52,0 1.45vh 2vh #11392f40 }
+.naf-menu .book-places button:nth-child(3) { background:#22634c; box-shadow:0 .6vh #143d36,0 1.45vh 2vh #11392f40 }
+.naf-menu .book-places .naf-menu-label { display:block; flex:0; padding:.35em .05em .42em; width:100% }
+.naf-menu .book-places .naf-icon-chip {
+    width:100%; height:min(19vw,32vh,315px); position:relative; overflow:hidden; display:block;
+    border-radius:0; box-shadow:none;
+}
+.naf-menu [data-scene=barn] { background:linear-gradient(#65cbf3,#ffffcb) }
+.naf-menu [data-scene=aquarium] { background:linear-gradient(#61e3e7,#1174b2) }
+.naf-menu [data-scene=safari] { background:linear-gradient(#ffaf5c,#fff1ae) }
+.naf-menu [data-scene] svg { position:absolute; width:100%; height:100%; inset:0 }
+.naf-menu .book-hero,.naf-menu .book-friend { position:absolute; object-fit:contain; filter:drop-shadow(0 4px 2px #54311a3a); transform-origin:50% 100% }
+.naf-menu .book-hero { left:1%; width:65%; height:100%; bottom:0 }
+.naf-menu .book-friend { right:2%; width:42%; height:64%; bottom:0 }
+/* Give the two profiles breathing room, with faces turned toward one another. */
+.naf-menu [data-scene=barn] .book-hero { scale:-1 1; width:61%; left:0; height:92% }
+.naf-menu [data-scene=barn] .book-friend { width:39%; right:1% }
+.naf-menu [data-scene=aquarium] .book-friend { bottom:34%; transform:rotate(7deg) }
+.naf-menu [data-scene=aquarium] .book-hero { height:89% }
+.naf-menu [data-scene=safari] .book-friend { height:93%; width:42%; right:0 }
+.naf-menu [data-scene=safari] .book-hero { height:86%; left:0; width:60%; scale:-1 1 }
+.naf-menu .book-links { width:78%; margin:5vh auto 0; gap:clamp(15px,1.6vw,30px) }
+.naf-menu .book-links button {
+    min-width:0; min-height:clamp(50px,8.5vh,88px); justify-content:center;
+    border:3px solid #fff; border-radius:100px; background:#fff9df; color:#194957;
+    box-shadow:0 .48vh #508775,0 1vh 1.2vh #25523d40;
+    padding:.38em .35em; gap:.45em; font-size:clamp(15px,min(1.95vw,3.3vh),32px);
+    text-shadow:none; text-align:center; flex-direction:row; touch-action:manipulation
+}
+.naf-menu .book-links .naf-icon-chip { background:none; width:1.22em; height:1.22em }
+.naf-menu .book-links .naf-icon { width:100%; height:100% }
+.naf-menu .book-links .naf-menu-label { flex:0 0 auto; font-weight:900 }
+.naf-menu .naf-hint { margin:3.6vh 0 0; font-size:clamp(14px,2.2vh,24px); font-weight:bold; color:#164835; text-shadow:0 1px #ffffcb77; white-space:pre-wrap }
+.naf-menu button:is(.naf-focus,.naf-focus-full) { box-shadow:0 0 0 10px #123747,0 12px 15px #082b3740; z-index:1 }
+.naf-menu .naf-focus-full .naf-menu-label { color:var(--focus-ink); text-shadow:none }
+@media (prefers-reduced-motion:no-preference) {
+    #naf[data-moves=lively] .naf-menu button:is(:hover,.naf-focus,.naf-focus-full) .book-hero { animation:hello .45s ease-in-out }
+    @keyframes hello { 50% { transform:rotate(-5deg) scale(1.04) } }
+}
+@media(max-height:530px) {
+    .naf-menu .naf-hint { display:none }
+    .naf-menu .book-greeting { margin-bottom:4vh }
+    .naf-menu .book-places .naf-icon-chip { height:34vh }
+    .naf-menu .book-links { width:94%; margin-top:6vh }
+    .naf-menu .book-links button { min-height:44px }
+    .naf-menu .book-title { width:min(70vw,105vh) }
+}
+@media (max-aspect-ratio: 9/10) {
+    .naf-menu .book-land svg { width:165%; left:-32.5% }
+    .naf-menu .naf-card { width:min(90vw,62vh); }
+    .naf-menu .book-title { width:100% }
+    .naf-menu .book-greeting { font-size:min(5vw,3.2vh); margin:1.2vh 0 3vh }
+    .naf-menu .book-places { grid-template-columns:1fr; gap:clamp(17px,2.5vh,32px) }
+    .naf-menu .book-places button { flex-direction:row; font-size:min(6vw,3.65vh); border-radius:25px }
+    .naf-menu .book-places .naf-icon-chip { width:55%; height:min(34vw,16.5vh) }
+    .naf-menu .book-places .naf-menu-label { flex:1; padding:0; letter-spacing:-.04em }
+    .naf-menu .book-links { width:100%; margin-top:3vh; gap:14px }
+    .naf-menu .book-links button { flex-direction:column; min-height:clamp(54px,8.6vh,95px); border-radius:20px; gap:.14em; padding:.32em 0; font-size:min(3.65vw,2.3vh) }
+    .naf-menu .book-links .naf-icon-chip { width:1.65em; height:1.65em }
+    .naf-menu .naf-hint { display:none }
+}

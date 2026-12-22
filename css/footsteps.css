@@ -1,0 +1,99 @@
+/* Only the DOM fallback uses these rules. The portrait and its shadow share
+   a single ground plane so the scale change reads as approaching the door. */
+.s2d[data-gait] .s2d-animal-wrap {
+    height:auto;
+    aspect-ratio:1;
+    bottom:19%;
+    translate:var(--travel-x, 0px) 0;
+    transform-origin:50% 100%;
+    scale:calc(var(--animal-scale) * .54);
+    transition:opacity var(--out-ms) ease, scale var(--out-ms) ease-in-out,
+               bottom var(--out-ms) ease-in-out;
+}
+.s2d[data-gait]:is(.s2d-open,.s2d-leaving) .s2d-animal-wrap { z-index:1; }
+.s2d.s2d-leaving .s2d-animal-wrap { transition:none !important; animation:none !important; }
+.s2d[data-gait].s2d-out .s2d-animal-wrap {
+    bottom:3.4%;
+    scale:var(--animal-scale);
+}
+.s2d[data-gait] .s2d-animal {
+    display:block;
+    position:absolute;
+    inset:0;
+    translate:0 var(--foot-padding, 0%);
+    transform-origin:50% calc(100% - var(--foot-padding, 0%));
+    filter:none;
+}
+.s2d:is([data-gait="walk"],[data-gait="hop"],[data-gait="crawl"]) .s2d-animal-wrap::before {
+    position:absolute;
+    content:"";
+    left:13%;
+    width:74%;
+    bottom:-4.7%;
+    height:9.4%;
+    opacity:var(--contact,1);
+    background:radial-gradient(ellipse closest-side, #190e08a6 4%, #27120f63 54%, transparent);
+}
+.s2d.s2d-preset-simple .s2d-animal-wrap::before { opacity:calc(.68 * var(--contact, 1)); }
+.s2d.s2d-preset-contrast .s2d-animal-wrap::before { display:none; }
+.s2d[data-moves]:is([data-gait="fly"],[data-gait="swim"]) .s2d-animal-wrap {
+    bottom:48%;
+    translate:var(--travel-x, 0px) 50%;
+    transform-origin:center;
+}
+.s2d[data-gait="fly"] .s2d-animal,
+.s2d[data-gait="swim"] .s2d-animal {
+    translate:none;
+    transform-origin:center;
+}
+.s2d[data-gait][data-doors="swim"] .s2d-animal-wrap {
+    scale:var(--animal-scale);
+    transition:none;
+}
+.s2d[data-gait="crawl"][data-doors="swim"] .s2d-animal-wrap { bottom:5%; }
+.s2d[data-gait][data-doors="swim"].s2d-at-left .s2d-animal-wrap { margin-left:-28%; }
+.s2d[data-gait][data-doors="swim"].s2d-at-right .s2d-animal-wrap { margin-left:-18%; }
+.s2d[data-gait] .s2d-pop { animation-name:s2d-grounded-call; }
+@keyframes s2d-grounded-call {
+    0%,100% { scale:var(--animal-scale); }
+    38% { scale:calc(var(--animal-scale) * 1.045); }
+}
+/* The original nudge keyframe shifts the whole barn up by half its height
+   after setSafeArea has already positioned it. Keep its layout transform. */
+.s2d[data-moves] .s2d-nudge { animation-name:s2d-door-knock; }
+@keyframes s2d-door-knock { 45% { translate:0 3px; } }
+.s2d[data-moves="gentle"]:not(.s2d-out) .s2d-animal-wrap { scale:calc(var(--animal-scale) * .76); }
+.s2d[data-moves="gentle"]:not(.s2d-out):not([data-doors="swim"]):not([data-gait="fly"]) .s2d-animal-wrap { bottom:12%; }
+/* A side-on walk stays at one viewing distance. The stage moves the whole
+   figure, including the contact shadow, along the floor using the stride clock. */
+.s2d[data-gait][data-moves][data-side-view="yes"]:not([data-doors="swim"]) .s2d-animal-wrap {
+    margin-left:-23%;
+    left:var(--cross-x, 50%);
+    bottom:var(--cross-floor, 3.4%);
+    scale:var(--animal-scale);
+    transition:opacity calc(var(--out-ms) * var(--profile-fade, .58)) ease-in;
+}
+.s2d[data-side-view="yes"].s2d-out { --profile-fade:.2; }
+
+/* In open water the safe area still positions the portrait. The only clip
+   is the edge of the viewport, so a swimmer can cross the entire scene. */
+.s2d[data-doors="swim"] .s2d-barn { overflow:visible; }
+.s2d[data-doors="swim"] :is(.s2d-interior,.s2d-facade,.s2d-ground) { display:none; }
+.s2d[data-doors="swim"] .s2d-sky {
+    display:block;
+    position:absolute;
+    inset:0;
+    overflow:hidden;
+    background:
+        radial-gradient(ellipse 58% 76% at 24% -10%, #defcffde, #47f8fd54 57%, transparent),
+        linear-gradient(180deg, #0580aa, var(--s2d-sky-mid) 46%, var(--s2d-sky-top));
+}
+.s2d-reef { display:none; }
+.s2d[data-doors="swim"]:not(.s2d-preset-contrast) .s2d-reef {
+    display:block;
+    width:100%;
+    height:100%;
+    pointer-events:none;
+}
+.s2d[data-doors="swim"].s2d-preset-contrast .s2d-sky { background:#063048; }
+.s2d[data-moves="still"] *, .s2d.s2d-reset * { transition:none !important; animation:none !important; }

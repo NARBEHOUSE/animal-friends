@@ -109,37 +109,35 @@ NAF.Audio = (function () {
     // Every visual event has a distinct entry. If something happens on screen and
     // nothing happens in the speakers, that is a bug.
     //
-    // `file` is the recorded asset once it exists; `gentle` is the calmer variant
-    // shipped alongside it. `synth` is the placeholder that also covers a failed
-    // load, so nothing here can ever fail silently.
-
+    // The web release generates its effects locally. Only assign a file when
+    // the recording ships with this game. Animal calls are loaded separately.
     const TABLE = {
-        'press':      { file: 'sounds/latch.wav',        gentleFile: 'sounds/latch-soft.wav',
+        'press':      { file: null,        gentleFile: null,
                         synth: [{ freq: 180, dur: 0.05, wave: 'square', gain: 0.5, noise: 0.5, attack: 0.01 },
                                 { freq: 90, dur: 0.07, wave: 'triangle', gain: 0.35 }] },
-        'rattle':     { file: 'sounds/door-rattle.wav',  gentleFile: null,
+        'rattle':     { file: null,  gentleFile: null,
                         synth: [{ freq: 120, dur: 0.10, wave: 'noise', gain: 0.28 },
                                 { freq: 100, dur: 0.10, wave: 'noise', gain: 0.20 },
                                 { freq: 140, dur: 0.08, wave: 'noise', gain: 0.24 }] },
-        'creak':      { file: 'sounds/door-creak.wav',   gentleFile: 'sounds/door-creak-soft.wav',
+        'creak':      { file: null,   gentleFile: null,
                         synth: [{ freq: 220, sweepTo: 330, dur: 0.55, wave: 'sawtooth', gain: 0.22, noise: 0.25, attack: 0.25 }] },
-        'thump':      { file: 'sounds/door-close.wav',   gentleFile: 'sounds/door-close-soft.wav',
+        'thump':      { file: null,   gentleFile: null,
                         trim: 0.69, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 110, sweepTo: 70, dur: 0.16, wave: 'triangle', gain: 0.55, noise: 0.2, attack: 0.01 },
                                 { freq: 170, dur: 0.05, wave: 'square', gain: 0.3, noise: 0.5 }] },
-        'footsteps':  { file: 'sounds/footsteps.wav',    gentleFile: null,
+        'footsteps':  { file: null,    gentleFile: null,
                         synth: [{ freq: 150, dur: 0.06, wave: 'noise', gain: 0.20 },
                                 { freq: 0.001, dur: 0.10, wave: 'sine', gain: 0 },
                                 { freq: 140, dur: 0.06, wave: 'noise', gain: 0.18 },
                                 { freq: 0.001, dur: 0.10, wave: 'sine', gain: 0 },
                                 { freq: 155, dur: 0.06, wave: 'noise', gain: 0.20 }] },
-        'landing':    { file: 'sounds/landing.wav',      gentleFile: null,
+        'landing':    { file: null,      gentleFile: null,
                         trim: 0.7, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 95, sweepTo: 60, dur: 0.18, wave: 'sine', gain: 0.45, noise: 0.15, attack: 0.01 }] },
-        'stamp':      { file: 'sounds/stamp.wav',        gentleFile: null,
+        'stamp':      { file: null,        gentleFile: null,
                         synth: [{ freq: 320, dur: 0.05, wave: 'square', gain: 0.4, noise: 0.35, attack: 0.01 },
                                 { freq: 140, dur: 0.12, wave: 'triangle', gain: 0.45 }] },
-        'fanfare':    { file: 'sounds/fanfare.wav',      gentleFile: 'sounds/fanfare-soft.wav',
+        'fanfare':    { file: null,      gentleFile: null,
                         trim: 0.48, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 523, dur: 0.14, wave: 'triangle', gain: 0.5 },
                                 { freq: 659, dur: 0.14, wave: 'triangle', gain: 0.5 },
@@ -167,7 +165,7 @@ NAF.Audio = (function () {
                                 { freq: 1568, dur: 0.05, wave: 'sine', gain: 0.22 },
                                 { freq: 2093, dur: 0.09, wave: 'sine', gain: 0.20 }] },
         // A friend joining the barnyard. Warm and short, not a sticker thunk.
-        'friend':     { file: 'sounds/friend.wav', gentleFile: null,
+        'friend':     { file: null, gentleFile: null,
                         trim: 0.7, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 784, dur: 0.09, wave: 'triangle', gain: 0.40 },
                                 { freq: 1047, dur: 0.09, wave: 'triangle', gain: 0.40 },
@@ -182,7 +180,7 @@ NAF.Audio = (function () {
                         synth: [{ freq: 880, dur: 0.10, wave: 'sine', gain: 0.22 },
                                 { freq: 1320, dur: 0.28, wave: 'sine', gain: 0.18 }] },
         // The four-note tune that rises while the player waits and wonders.
-        'barnsong':   { file: 'sounds/barn-song.wav',    gentleFile: 'sounds/barn-song-soft.wav',
+        'barnsong':   { file: null,    gentleFile: null,
                         trim: 0.7, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 392, dur: 0.16, wave: 'triangle', gain: 0.30 },
                                 { freq: 494, dur: 0.16, wave: 'triangle', gain: 0.30 },
@@ -194,7 +192,7 @@ NAF.Audio = (function () {
         // A little bird trilling somewhere off in the yard. Played now and then
         // during looking time, never every reveal, so the barnyard occasionally
         // feels alive around the animal rather than only at the doors.
-        'birdchirp':  { file: 'sounds/birdchirp.wav', gentleFile: null,
+        'birdchirp':  { file: null, gentleFile: null,
                         synth: [{ freq: 2200, sweepTo: 2800, dur: 0.05, wave: 'sine', gain: 0.20 },
                                 { freq: 2400, sweepTo: 1800, dur: 0.06, wave: 'sine', gain: 0.18 },
                                 { freq: 2600, sweepTo: 3100, dur: 0.05, wave: 'sine', gain: 0.16 }] },
@@ -202,24 +200,24 @@ NAF.Audio = (function () {
         // --- the aquarium ---------------------------------------------------
         // A glass hatch, not a wooden door: a soft slide and a run of bubbles
         // rather than a creak.
-        'tap':        { file: 'sounds/aquarium/tap.wav', gentleFile: null,
+        'tap':        { file: null, gentleFile: null,
                         trim: 0.7, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 900, dur: 0.05, wave: 'sine', gain: 0.42, attack: 0.01 },
                                 { freq: 1400, dur: 0.06, wave: 'sine', gain: 0.24 }] },
-        'bubbles':    { file: 'sounds/aquarium/bubbles.wav', gentleFile: null,
+        'bubbles':    { file: null, gentleFile: null,
                         synth: [{ freq: 420, sweepTo: 760, dur: 0.09, wave: 'sine', gain: 0.24 },
                                 { freq: 520, sweepTo: 900, dur: 0.08, wave: 'sine', gain: 0.20 },
                                 { freq: 620, sweepTo: 1080, dur: 0.10, wave: 'sine', gain: 0.22 }] },
         // A gentle splash and a rush of water as the animal swims into view -
         // there is no hatch to slide, so this replaces that sound entirely.
-        'splashin':   { file: 'sounds/aquarium/splash-in.wav', gentleFile: null,
+        'splashin':   { file: null, gentleFile: null,
                         synth: [{ freq: 260, sweepTo: 520, dur: 0.22, wave: 'sine', gain: 0.24, noise: 0.20, attack: 0.15 },
                                 { freq: 900, sweepTo: 1400, dur: 0.16, wave: 'sine', gain: 0.14 }] },
         // The same splash in reverse contour, as it swims back out of view.
-        'splashout':  { file: 'sounds/aquarium/splash-out.wav', gentleFile: null,
+        'splashout':  { file: null, gentleFile: null,
                         synth: [{ freq: 520, sweepTo: 220, dur: 0.24, wave: 'sine', gain: 0.24, noise: 0.18, attack: 0.02 },
                                 { freq: 1200, sweepTo: 700, dur: 0.14, wave: 'sine', gain: 0.12 }] },
-        'tanksong':   { file: 'sounds/aquarium/song.wav', gentleFile: null,
+        'tanksong':   { file: null, gentleFile: null,
                         trim: 0.69, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 523, dur: 0.16, wave: 'sine', gain: 0.28 },
                                 { freq: 622, dur: 0.16, wave: 'sine', gain: 0.28 },
@@ -227,19 +225,19 @@ NAF.Audio = (function () {
                                 { freq: 1047, dur: 0.28, wave: 'sine', gain: 0.30 }] },
         // A soft glint of light through the water. The aquarium's version of the
         // barn's bird chirp - an occasional, gentle bit of life in the tank.
-        'shimmer':    { file: 'sounds/aquarium/shimmer.wav', gentleFile: null,
+        'shimmer':    { file: null, gentleFile: null,
                         synth: [{ freq: 1600, sweepTo: 2200, dur: 0.14, wave: 'sine', gain: 0.16 },
                                 { freq: 2000, sweepTo: 2600, dur: 0.16, wave: 'sine', gain: 0.13 }] },
 
         // --- the safari -----------------------------------------------------
         // A heavy timber gate: a deep swing and a solid clunk.
-        'gateopen':   { file: 'sounds/safari/gate-open.wav', gentleFile: null,
+        'gateopen':   { file: null, gentleFile: null,
                         synth: [{ freq: 130, sweepTo: 190, dur: 0.48, wave: 'sawtooth', gain: 0.22, noise: 0.28, attack: 0.24 }] },
-        'gateclose':  { file: 'sounds/safari/gate-close.wav', gentleFile: null,
+        'gateclose':  { file: null, gentleFile: null,
                         trim: 0.61, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 150, sweepTo: 80, dur: 0.24, wave: 'triangle', gain: 0.52, noise: 0.22, attack: 0.01 },
                                 { freq: 220, dur: 0.07, wave: 'square', gain: 0.26, noise: 0.4 }] },
-        'safarisong': { file: 'sounds/safari/song.wav', gentleFile: null,
+        'safarisong': { file: null, gentleFile: null,
                         trim: 0.7, // under the TTS voice (2026-12-08): was 1
                         synth: [{ freq: 349, dur: 0.15, wave: 'triangle', gain: 0.30 },
                                 { freq: 440, dur: 0.15, wave: 'triangle', gain: 0.30 },
@@ -247,7 +245,7 @@ NAF.Audio = (function () {
                                 { freq: 698, dur: 0.26, wave: 'triangle', gain: 0.32 }] },
         // A distant call out on the savanna. The safari's version of the barn's
         // bird chirp - low and short, easy to mistake for the wind at first.
-        'critter':    { file: 'sounds/safari/critter.wav', gentleFile: null,
+        'critter':    { file: null, gentleFile: null,
                         synth: [{ freq: 480, sweepTo: 620, dur: 0.10, wave: 'triangle', gain: 0.18 },
                                 { freq: 420, sweepTo: 340, dur: 0.14, wave: 'triangle', gain: 0.16 }] }
     };
@@ -368,9 +366,7 @@ NAF.Audio = (function () {
     }
 
     function applyVolume() {
-        // SafeAudio has no master-volume setter (see shared/safe-audio.js) -
-        // play() and playAnimal() below already multiply NAF.Settings.get('volume')
-        // into every call, so there is nothing to push here.
+        // Web SafeAudio receives the current volume on each play() call.
     }
 
     /**

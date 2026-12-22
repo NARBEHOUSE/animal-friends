@@ -418,6 +418,11 @@ NAF.Say = (function () {
     function barnPrompt() {
         const w = words();
         const who = name();
+        if (NAF.Zones.current().doors === 'swim') {
+            if (w === 'few') return 'Meet an animal.';
+            if (w === 'short') return 'Meet an animal under the sea.';
+            return (who && playful() ? who + ', choose' : 'Choose') + ' Meet an Animal to see who swims by.';
+        }
         const place = W().place;
         const open = W().openSpoken.toLowerCase();
         const Place = place.charAt(0).toUpperCase() + place.slice(1);

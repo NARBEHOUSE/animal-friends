@@ -98,6 +98,8 @@ NAF.Game = (function () {
      * that here.
      */
     function awardStamp(animal) {
+        const habitat = NAF.Zones.current();
+        if (!habitat.animals.some(a => a.id === animal.id)) return;
         S().addStamp(animal.id);
         NAF.Audio.play('friend');
         NAF.Audio.play('sparkle', 0.6);
@@ -107,6 +109,7 @@ NAF.Game = (function () {
 
         if (filled >= 5) {
             setTimeout(function () {
+                if (NAF.Zones.current() !== habitat) return;
                 if (S().get('celebrateRow')) {
                     NAF.Audio.play('fanfare');
                     // Built once and handed to both, not called twice - it
@@ -199,7 +202,7 @@ NAF.Game = (function () {
     }
 
     function pickAnimal(animal) {
-        if (!animal) return;
+        if (!animal || !NAF.Zones.current().animals.some(a => a.id === animal.id)) return;
 
         if (mode === 'pick') {
             NAF.Reveal.cancel();
@@ -249,7 +252,12 @@ NAF.Game = (function () {
             feedbackUntil = Date.now() + ms + 1100;
             NAF.Voice.speak(line);
             if (S().get('showCaptions')) NAF.UI.banner(line, ms + 500);
-            setTimeout(function () { NAF.UI.pointAt(target.id); }, ms + 600);
+            const expected = target;
+            setTimeout(function () {
+                if (target === expected && NAF.UI.current() === 'play' && mode === 'find') {
+                    NAF.UI.pointAt(expected.id);
+                }
+            }, ms + 600);
             return;
         }
 
@@ -314,6 +322,9 @@ NAF.Game = (function () {
     function enterZone(id) {
         NAF.Reveal.cancel();
         NAF.UI.hideChoices();
+        target = null;
+        pickBoard = [];
+        feedbackUntil = 0;
         const zone = NAF.Zones.set(id);
         previewing = zone.id;
         if (stage && stage.setZone) stage.setZone(zone);
@@ -324,27 +335,27 @@ NAF.Game = (function () {
     }
 
     /**
-     * Exit back to the hub. Without this the player reaches the end of the
-     * game and is stranded with focus nowhere.
-     *
-     * The hub runs apps in an iframe and listens for a `focusBackButton`
-     * message to close it. Outside the hub there is no parent to tell, so we
-     * navigate to the hub page directly. Same pattern as Show n Sound,
-     * Football, Dice and Bowling.
+     * Exit back to the hub. Without this message the player reaches the end of
+     * the game and is stranded with focus nowhere.
      */
     function exit() {
         NAF.Reveal.cancel();
         NAF.Voice.speak('Goodbye.');
-        if (window.parent && window.parent !== window) {
-            window.parent.postMessage({ action: 'focusBackButton' }, '*');
-        } else {
-            window.location.href = '/bennyshub/index.html';
+        try {
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ action: 'focusBackButton' }, '*');
+            } else {
+                window.location.href = '/bennyshub/index.html';
+            }
+        } catch (e) {
+            console.warn('[NAF] Could not message the hub:', e);
         }
     }
 
     // --- boot ---------------------------------------------------------------------
 
-    function boot() {
+    async function boot() {
+        await NarbeGraphics.openGame('animalfriends').ready;
         NAF.Animals.warnPlaceholders();
         NAF.UI.build();
         NAF.Audio.init();

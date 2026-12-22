@@ -38,9 +38,11 @@ NAF.Input = (function () {
     /**
      * -1 means NOTHING is highlighted.
      *
-     * Every screen opens in that state. In menus, Space or an Auto Scan tick
-     * reveals the highlight, and Enter waits until an item is highlighted.
-     * Animal play keeps its existing first-press reveal interaction.
+     * Every screen opens in that state. The first press - either switch - reveals
+     * the highlight on the first item without selecting it, and only the press
+     * after that acts. So arriving somewhere new never leaves a button looking
+     * half-chosen, and a stray press on a screen the player has just landed on
+     * cannot fire anything.
      */
     let index = -1;
 
@@ -160,7 +162,7 @@ NAF.Input = (function () {
     function step(delta) {
         if(choice?.active){choice.step(delta);return;}
         if (!items.length) return;
-        if (reveal(NAF.UI.current() === 'play' ? 1 : delta)) return; // menus enter at the requested end
+        if (reveal(NAF.UI.current() === 'play' ? 1 : delta)) return;
         index = (index + delta + items.length) % items.length;
         paint();
         NAF.Audio.scanBlip();

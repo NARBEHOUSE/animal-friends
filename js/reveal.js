@@ -39,7 +39,7 @@ NAF.Reveal = (function () {
      * The current zone's sound set. The seven beats are the same everywhere, so
      * this file names sounds by their ROLE - open, close, press, rattle - and
      * lets the zone say which recording fills each one. A barn door creaks and
-     * thumps; a glass hatch slides and clicks; a park gate groans and clunks.
+     * thumps; an underwater visitor makes bubbles; a park gate groans and clunks.
      * Read per call, never cached, so a zone change takes effect immediately.
      */
     function SND() { return NAF.Zones.current().sounds; }
@@ -73,7 +73,7 @@ NAF.Reveal = (function () {
      *
      * NOT the same as "is a reveal running". A reveal spends its last few
      * seconds with the animal simply standing there being looked at, and then
-     * another second and a half walking back in and closing the doors - and
+     * a few seconds walking off and closing the doors - and
      * refusing presses through all of that is what made the game feel like it
      * was waiting for permission to continue. A player who has heard the fact
      * and seen the animal should be able to press and get the next one.
@@ -97,6 +97,8 @@ NAF.Reveal = (function () {
      * opts.onDone      fired after the doors have shut
      */
     function play(a, opts) {
+        // A delayed choice from a previously visited habitat cannot start a reveal.
+        if (!a || !NAF.Zones.current().animals.some(item => item.id === a.id)) return;
         opts = opts || {};
         clearTimers();
         running = true;
@@ -106,6 +108,8 @@ NAF.Reveal = (function () {
         const S = NAF.Settings;
         const waitMs = S.waitMs();
         const doorMs = S.doorMs();
+        const water = NAF.Zones.current().doors === 'swim';
+        const flies = NAF.Friends.motion(a.id) === 'fly';
         const lookMs = S.lookingMs();
 
         // Beat 0 - the press. Zero delay, always, before anything else.
@@ -133,12 +137,12 @@ NAF.Reveal = (function () {
 
         // Beat 3 - come out.
         const outAt = waitMs + doorMs;
-        const outMs = 1000;
+        const outMs = water ? 1500 : 1000;
         at(outAt, function () {
-            NAF.Audio.play('footsteps', 0.8);
+            if (!water && !flies) NAF.Audio.play('footsteps', 0.8);
             stage.bringOut(outMs);
         });
-        at(outAt + outMs - 120, function () { NAF.Audio.play('landing', 0.7); });
+        if (!water && !flies) at(outAt + outMs - 120, function () { NAF.Audio.play('landing', 0.7); });
 
         // Beat 4 - the call. The animal's own recording, where it has one:
         // sounds/animals/<id>.wav, played as it poses and pops. Where it does
@@ -239,7 +243,7 @@ NAF.Reveal = (function () {
         const awayAt = contentEnd + LOOK_AFTER_MS;
 
         // A little more often than never, a small themed sound plays while the
-        // player is looking - a bird in the barn, a glint of light in the tank,
+        // player is looking - a bird in the barn, a glint of light under the sea,
         // a distant call on the savanna. Gated to about one reveal in three:
         // the point is an occasional surprise that says the place is alive
         // around the animal, not a fourth beat that fires reliably enough to
@@ -256,7 +260,7 @@ NAF.Reveal = (function () {
         // off in the middle of its own sentence.
         contentUntil = Date.now() + contentEnd;
 
-        // Beat 7 - back inside.
+        // Beat 7 - leave through the left edge.
         //
         // awayAt above covers this reveal's OWN caption, but not one that
         // arrived on top of it: filling the board speaks and shows a cheer of
@@ -274,13 +278,14 @@ NAF.Reveal = (function () {
             // walk off mid-sentence whenever that was the longer of the two.
             const left = Math.max(NAF.UI.bannerBusyMs(), NAF.Voice.busyMs());
             if (left > 0) { at(left + 200, goAway); return; }
-            stage.putAway(900);
-            NAF.Audio.play('footsteps', 0.55);
-            at(700, function () {
+            const exitMs = S.get('moves') === 'still' ? 900 : 2600;
+            stage.putAway(exitMs);
+            if (!water && !flies) NAF.Audio.play('footsteps', 0.55);
+            at(exitMs - 200, function () {
                 stage.closeDoors(doorMs);
-                NAF.Audio.play(SND().open, 0.6);
+                if (!water) NAF.Audio.play(SND().open, 0.6);
             });
-            at(700 + doorMs, function () {
+            at(exitMs - 200 + doorMs, function () {
                 NAF.Audio.play(SND().close);
                 running = false;
                 current = null;

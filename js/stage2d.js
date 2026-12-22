@@ -1,17 +1,14 @@
 /**
  * NARBE Animal Friends - the DOM-only renderer.
  *
- * This is the Simple visual preset, and it is also the fallback when WebGL
- * cannot start or the device is too weak. It is a complete, shipping renderer,
- * not a degraded version of the 3D scene - which is the only way to guarantee
- * Simple has no leftover gradient, bloom or gloss.
+ * This is the Simple visual preset and the fallback when WebGL cannot start.
+ * A shared canvas painter gives the aquarium the same ocean on both stages.
  *
  * It implements exactly the same interface as stage3d.js. reveal.js drives both
  * through that interface and knows nothing about either.
  *
- * Movement stays even here: motion is often the most reliably preserved visual
- * channel when object recognition is impaired, so the animal keeps its idle bob.
- * It is clutter that gets removed, not life.
+ * Land animals approach the doorway on foot. The same portrait baseline as
+ * the WebGL stage keeps them planted when they stop, breathe or make a call.
  */
 
 window.NAF = window.NAF || {};
@@ -25,9 +22,12 @@ NAF.Stage2D = (function () {
     let motion = 'lively';
     let animal = null;
     let poseSrc = {};
-    let bobRaf = 0;
-    let bobPhase = Math.random() * Math.PI * 2;
-    let bobEnabled = true;
+    let padding = {};
+    let gait = 'walk', pose = 'idle';
+    let sideView = false;
+    let frameId = 0, travelStart = 0, travelMs = 1;
+    let edgeDistance = 0, edgeFraction = 0;
+    const flashes = new Map();
     let animalOut = false;
     let zone = NAF.Zones.byId('barn');
 
@@ -66,12 +66,12 @@ NAF.Stage2D = (function () {
         el.facade = make('s2d-facade', el.barn);
 
         setPreset(preset);
-        startBob();
+        setMotion(motion);
         return true;
     }
 
     function destroy() {
-        stopBob();
+        reset();
         if (root && root.parentNode) root.parentNode.removeChild(root);
         root = null;
         el = {};
@@ -85,15 +85,9 @@ NAF.Stage2D = (function () {
         applyZone();
     }
 
-    /**
-     * Move to another zone.
-     *
-     * Where the 3D stage redraws canvases, this hands the stylesheet the zone's
-     * palette as custom properties and its door mechanic as a data attribute -
-     * so the three mechanics are three CSS rules rather than three code paths,
-     * and the DOM renderer stays what it is meant to be: markup and a stylesheet.
-     */
+    // Stop any unfinished crossing before switching habitats.
     function setZone(z) {
+        if (root && z !== zone) reset();
         zone = z || NAF.Zones.byId('barn');
         applyZone();
     }
@@ -102,8 +96,7 @@ NAF.Stage2D = (function () {
         if (!root) return;
         const t = zone.theme;
         root.dataset.doors = zone.doors;
-        // Only the handful the DOM renderer actually paints with. The rest of a
-        // theme describes canvas artwork, which this renderer does not draw.
+        // The backdrop and the animated stage share a palette.
         const vars = {
             '--s2d-sky-top': t.sky[0],
             '--s2d-sky-mid': t.sky[1],
@@ -121,71 +114,127 @@ NAF.Stage2D = (function () {
         };
         Object.keys(vars).forEach(function (k) { root.style.setProperty(k, vars[k]); });
 
-        // Leaving the aquarium mid-swim would otherwise strand an inline
-        // translateX on the wrap, offsetting the next zone's animal until the
-        // following reveal overwrites it. Every other zone expects transform
-        // to simply be whatever the stylesheet says.
-        if (zone.doors !== 'swim' && el.animalWrap) {
-            el.animalWrap.style.transition = 'none';
-            el.animalWrap.style.transform = '';
-            void el.animalWrap.offsetWidth;
-            el.animalWrap.style.transition = '';
-        }
+        paintReef();
+    }
+
+    // The two renderers share the same open ocean. Match the sand to the
+    // lower edge of the accessible play band where crabs plant their feet.
+    function paintReef() {
+        if (zone.doors !== 'swim' || !NAF.Scenery?.underwater || preset === 'contrast') return;
+        const w = root.clientWidth, h = root.clientHeight;
+        if (!w || !h) return;
+        const y = Math.round(el.sandY ?? h*.75);
+        const bright = preset === 'bright';
+        const key = w+'x'+h+'@'+y+'-'+bright;
+        if (el.reefSize === key) return;
+        const canvas = NAF.Scenery.underwater(zone.theme,w,h,Math.max(0,Math.min(1,y/h)),bright);
+        canvas.className = 's2d-reef';
+        el.sky.replaceChildren(canvas);
+        el.reefSize = key;
     }
 
     function setMotion(m) {
         motion = m;
-        bobEnabled = (m !== 'still');
-        if (!bobEnabled && el.animalWrap) el.animalWrap.style.transform = '';
+        if (!root) return;
+        root.dataset.moves = m;
+        if (m === 'still') {
+            if (animalOut) stopMovement();
+            else hideAnimal();
+            clearFlashes();
+            if (sideView && animalOut) crossDoor(1);
+        }
     }
 
     function setPosition(where) {
         if (!root) return;
         root.classList.remove('s2d-at-left', 's2d-at-right', 's2d-at-middle');
         root.classList.add('s2d-at-' + (where || 'middle'));
+        if (sideView && animalOut) crossDoor(1);
     }
 
     /** Resolve the best available art for each pose into an <img> src. */
     function setAnimal(a) {
         animal = a;
         poseSrc = {};
+        padding = {};
         if (!a) return;
-        ['idle', 'call', 'happy'].forEach(function (pose) {
-            const art = NAF.Animals.artFor(a, pose);
-            poseSrc[pose] = (art.kind === 'url') ? art.src : art.src.toDataURL('image/png');
+        const drawn = NAF.Friends?.has(a.id) && !a.art?.idle;
+        gait = NAF.Friends?.motion?.(a.id) || (zone.doors === 'swim' ? 'swim' : 'walk');
+        sideView = Boolean(drawn && zone.doors !== 'swim' && NAF.Friends.sideView?.(a.id));
+        root.dataset.sideView = sideView ? 'yes' : 'no';
+        root.dataset.gait = gait;
+        const poses = ['idle', 'call', 'happy'];
+        if (sideView) {
+            for (let i=0; i<8; i++) poses.push('stride'+i);
+        } else if (drawn && NAF.Friends.flaps(a.id)) {
+            for (let i=0; i<8; i++) poses.push('wing'+i);
+        } else if (drawn) poses.push('stepLeft','stepRight');
+        poses.forEach(function (key) {
+            const art = NAF.Animals.artFor(a, key);
+            poseSrc[key] = (art.kind === 'url') ? art.src : art.src.toDataURL('image/png');
+            if (drawn && !key.startsWith('step') && !key.startsWith('stride')) {
+                const ground = NAF.Friends.ground?.(a.id,key);
+                if (Number.isFinite(ground)) padding[key] = (1-ground)*100;
+            }
         });
         if (el.animalWrap) {
-            el.animalWrap.style.setProperty('--animal-scale', String((a.scale || 1) * REVEAL_SCALE));
+            // Keep wings and fins comfortably inside the play band.
+            const limit = gait === 'fly' ? 1.85 : 2.45;
+            const profileSize = 1.60 + .32*((a.scale || 1)-1);
+            // The wrapper measures 46% of the stage box. Fill the open water
+            // while keeping the widest pose clear of both sides on a phone.
+            const scale = zone.doors === 'swim' ? 2.17 + .28*(a.scale || 1) :
+                sideView ? profileSize : Math.min(limit,(a.scale || 1) * REVEAL_SCALE);
+            el.animalWrap.style.setProperty('--animal-scale', String(scale));
         }
         setPose('idle');
-        // Phase-offset per animal so two animals are never in sync.
-        bobPhase = (a.id.charCodeAt(0) % 17) / 17 * Math.PI * 2;
     }
 
-    function setPose(pose) {
+    function setPose(key) {
+        pose = key;
+        if (el.animalWrap) el.animalWrap.style.setProperty('--foot-padding',(padding[key] ?? padding.idle ?? 0)+'%');
+        showPose(key);
+    }
+
+    function showPose(key) {
         if (!el.animal || !animal) return;
-        const src = poseSrc[pose] || poseSrc.idle;
+        const src = poseSrc[key] || poseSrc.idle;
         if (src && el.animal.getAttribute('src') !== src) el.animal.setAttribute('src', src);
     }
 
     // --- the beats --------------------------------------------------------------
 
     function flash(node, cls, ms) {
-        if (!node) return;
+        if (!node || motion === 'still') return;
+        clearTimeout(flashes.get(node)?.timer);
         node.classList.remove(cls);
         // Force a reflow so the animation restarts on a repeat press.
         void node.offsetWidth;
         node.classList.add(cls);
-        if (ms) setTimeout(function () { node.classList.remove(cls); }, ms);
+        const timer = setTimeout(function () {
+            node.classList.remove(cls);
+            flashes.delete(node);
+        }, ms);
+        flashes.set(node,{timer, cls});
+    }
+
+    function clearFlashes() {
+        for (const [node, effect] of flashes) {
+            clearTimeout(effect.timer);
+            node.classList.remove(effect.cls);
+        }
+        flashes.clear();
     }
 
     function nudge() {
-        flash(el.barn, 's2d-nudge', 260);
+        if (motion === 'lively') flash(el.barn, 's2d-nudge', 260);
     }
 
     function anticipate(ms) {
-        flash(el.doorL, 's2d-shake', ms);
-        flash(el.doorR, 's2d-shake', ms);
+        if (motion === 'lively') {
+            flash(el.doorL, 's2d-shake', ms);
+            flash(el.doorR, 's2d-shake', ms);
+        }
         if (el.seam) {
             el.seam.style.setProperty('--seam-ms', ms + 'ms');
             flash(el.seam, 's2d-seam-on', ms);
@@ -204,68 +253,45 @@ NAF.Stage2D = (function () {
         root.classList.remove('s2d-open');
     }
 
-    /**
-     * Which edge the animal swims in from and back out of, for the aquarium.
-     *
-     * Driven as a plain inline transform on el.animalWrap rather than through a
-     * class-toggled stylesheet rule: an inline style always wins the cascade
-     * over any selector regardless of specificity, which sidesteps a real
-     * failure mode two rules of different specificity ran into here - the
-     * class meant to override the "resting" rule's transform never actually
-     * took effect, and the animal stayed pinned at its off-screen position the
-     * whole reveal. Driving it from here removes the ambiguity entirely.
-     */
-    /**
-     * +1 is screen-right, since that is the sign translateX takes. ALWAYS the
-     * right, so every aquarium animal travels right to left.
-     *
-     * Matches SWIM_IN_FROM in stage3d.js, and for the same reason: the artwork
-     * faces LEFT for every animal in the tank, so entering from the left meant
-     * the animal travelled right while pointing left - swimming backwards.
-     */
-    const SWIM_IN_FROM = 1;
-    let swimSide = SWIM_IN_FROM;
+    // Measure the full playfield, including on wide screens. The same clock
+    // drives a right-edge swim in and every left-edge exit. Reserve a little
+    // room for a wing or fin tilting outside the square. No per-frame layout.
+    function measureEdge() {
+        el.animalWrap.style.removeProperty('--travel-x');
+        const stage = root.getBoundingClientRect();
+        const box = el.animalWrap.getBoundingClientRect();
+        const gap = box.width * .08 + 2;
+        edgeDistance = animalOut ? stage.right - box.left + gap : stage.left - box.right - gap;
+    }
 
-    /** Jump to an off-screen X with no transition, so the next change to
-     *  transform is the only motion the player sees. */
-    function swimJumpTo(side) {
-        if (!el.animalWrap) return;
-        el.animalWrap.style.transition = 'none';
-        el.animalWrap.style.transform = 'translateX(' + (side * 130) + '%)';
-        void el.animalWrap.offsetWidth;     // flush the jump before re-enabling
-        el.animalWrap.style.transition = '';
+    function slide(fraction) {
+        edgeFraction = fraction;
+        el.animalWrap.style.setProperty('--travel-x', (edgeDistance*fraction).toFixed(2)+'px');
     }
 
     function bringOut(ms) {
         if (!root) return;
         animalOut = true;
         root.style.setProperty('--out-ms', ms + 'ms');
-        if (zone.doors === 'swim' && el.animalWrap) {
-            // In from the right, every time - see SWIM_IN_FROM.
-            swimSide = SWIM_IN_FROM;
-            swimJumpTo(swimSide);
-            // The transition list (opacity, scale, transform) is already set
-            // up on the element by the stylesheet; setting the real target now
-            // is what actually animates the swim in.
-            el.animalWrap.style.transform = 'translateX(0)';
-        }
+        root.classList.remove('s2d-leaving');
         root.classList.add('s2d-out');
+        move(ms);
     }
 
     function putAway(ms) {
-        if (!root) return;
+        if (!root || !animalOut) return;
         animalOut = false;
         root.style.setProperty('--out-ms', ms + 'ms');
-        if (zone.doors === 'swim' && el.animalWrap) {
-            // Swims on across the tank and out the OPPOSITE side it came in,
-            // rather than reversing back the way it arrived.
-            el.animalWrap.style.transform = 'translateX(' + (-swimSide * 130) + '%)';
-        }
-        root.classList.remove('s2d-out');
+        setPose('idle');
+        if (motion === 'still' || ms <= 0) return hideAnimal();
+        // Keep the full-sized animal in front of the closing doors until it
+        // has left the entire scene. Never reverse the entry animation.
+        root.classList.add('s2d-leaving');
+        move(ms);
     }
 
     function pop() {
-        flash(el.animalWrap, 's2d-pop', 420);
+        if (!sideView && motion === 'lively') flash(el.animalWrap, 's2d-pop', 420);
     }
 
     function bloom() {
@@ -276,44 +302,137 @@ NAF.Stage2D = (function () {
     function reset() {
         if (!root) return;
         animalOut = false;
-        root.classList.remove('s2d-open', 's2d-out');
-        if (el.animalWrap) el.animalWrap.classList.remove('s2d-pop');
-        if (el.shaft) el.shaft.classList.remove('s2d-bloom');
-        if (el.seam) el.seam.classList.remove('s2d-seam-on');
+        clearFlashes();
+        root.classList.add('s2d-reset');
+        root.classList.remove('s2d-open');
+        hideAnimal();
+        void el.barn.offsetWidth;
+        root.classList.remove('s2d-reset');
     }
 
-    // --- idle life --------------------------------------------------------------
+    function hideAnimal() {
+        stopMovement();
+        root.classList.remove('s2d-out');
+        // Commit the hidden state while transitions on the wrap are disabled.
+        void el.animalWrap.offsetWidth;
+        root.classList.remove('s2d-leaving');
+    }
 
-    /**
-     * The bob targets el.animal (the inner <img>), NOT el.animalWrap. It used
-     * to write straight to the wrap's transform every frame, which was fine
-     * right up until the swim mechanic needed the wrap's OWN transform for the
-     * side-to-side travel - the bob's per-frame overwrite (a plain style
-     * assignment, not a transition) stomped that value on the very next frame
-     * and left the animal pinned wherever the swim had barely started from.
-     * Keeping the two on separate elements means neither has to know the
-     * other exists: the wrap slides, the image inside it wobbles, and CSS
-     * composes both without either side writing to a property the other owns.
-     */
-    function startBob() {
-        stopBob();
-        const start = performance.now();
-        function frame(now) {
-            bobRaf = requestAnimationFrame(frame);
-            if (!el.animal) return;
-            if (!bobEnabled || !animalOut) { el.animal.style.transform = ''; return; }
-            const amp = motion === 'gentle' ? 0.5 : 1;
-            const t = (now - start) / 1000;
-            const y = Math.sin(t * 1.4 + bobPhase) * 8 * amp;
-            const rot = Math.sin(t * 1.1 + bobPhase) * 1.6 * amp;
-            el.animal.style.transform = 'translateY(' + y.toFixed(2) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
+    function move(ms) {
+        stopMovement();
+        if (sideView) crossDoor(motion === 'still' ? 1 : 0);
+        if (motion === 'still') return;
+        if (!animalOut || zone.doors === 'swim') {
+            measureEdge();
+            slide(animalOut ? 1 : 0);
         }
-        bobRaf = requestAnimationFrame(frame);
+        travelStart = performance.now();
+        travelMs = Math.max(1,ms);
+        frameId = requestAnimationFrame(stride);
     }
 
-    function stopBob() {
-        if (bobRaf) cancelAnimationFrame(bobRaf);
-        bobRaf = 0;
+    function stopMovement() {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+        edgeDistance = edgeFraction = 0;
+        el.animalWrap.style.removeProperty('--travel-x');
+        el.animal.style.transform = '';
+        el.animalWrap.style.removeProperty('--contact');
+        showPose(pose);
+    }
+
+    // One eight-frame cycle per hop. Keep the first and last frames planted
+    // and the folded hind legs (frames 3 and 4) at the top of the arc.
+    function hopAt(progress) {
+        const count = animalOut ? 2 : 4;
+        const index = Math.min(count-1, Math.floor(progress*count));
+        const phase = progress*count-index;
+        const flight = Math.min(1,Math.max(0,(phase*8-1)/6));
+        return {
+            stride: Math.min(7, Math.floor(phase*8)),
+            distance: (index+flight)/count,
+            lift: 4*flight*(1-flight)
+        };
+    }
+
+    // A small diagonal approach across the original doorway. Only the body
+    // leaves the ground on a hop. Its shadow follows the path on the floor.
+    function crossDoor(progress) {
+        const left = root.classList.contains('s2d-at-left');
+        const right = root.classList.contains('s2d-at-right');
+        const mark = left ? 35 : right ? 57 : 45;
+        const distance = (right ? 10 : 18) * (motion === 'gentle' ? .55 : 1);
+        const drop = motion === 'gentle' ? 3 : 7;
+        const p = animalOut ? progress + .45*progress*(1-progress)*(2*progress-1) : progress;
+        const hop = gait === 'hop' ? hopAt(progress) : null;
+        const travel = hop ? hop.distance : p;
+        const remaining = animalOut ? 1-travel : 0;
+        const x = mark + distance*remaining;
+        const bottom = 3.4 + drop*remaining;
+        if (hop) {
+            const lift = hop.lift * (motion === 'gentle' ? 6 : 14);
+            el.animal.style.transform = lift ? 'translateY(-'+lift.toFixed(2)+'%)' : '';
+            el.animalWrap.style.setProperty('--contact', 1-hop.lift*.58);
+        }
+        el.animalWrap.style.setProperty('--cross-x', x.toFixed(3)+'%');
+        el.animalWrap.style.setProperty('--cross-floor', bottom.toFixed(3)+'%');
+        if (!animalOut) slide(travel);
+        if (pose === 'idle') {
+            // One and a half walk cycles across the entrance, four to the edge.
+            const step = hop ? hop.stride : Math.floor(p*(animalOut?12:32))%8;
+            showPose(progress < 1 ? 'stride'+step : 'idle');
+        }
+    }
+
+    function stride(now) {
+        const elapsed = Math.max(0, now-travelStart);
+        const progress = Math.min(1,elapsed/travelMs);
+        if (!animalOut && progress === 1) return hideAnimal();
+        const amp = motion === 'gentle' ? .4 : 1;
+        if (sideView) {
+            crossDoor(progress);
+            if (progress < 1) frameId = requestAnimationFrame(stride);
+            else frameId = 0;
+            return;
+        }
+        const air = gait === 'fly', water = gait === 'swim';
+        const walking = progress < 1;
+        const t = elapsed/1000, arc = Math.PI * progress;
+        const rhythm = Math.sin(arc * (animalOut ? 4 : 8));
+        const hop = gait === 'hop' && walking ? hopAt(progress) : null;
+        if (!animalOut) slide(hop ? hop.distance : progress);
+        else if (zone.doors === 'swim' && edgeFraction) slide((1-progress)**2*(1+progress));
+        let x = 0, y = 0, lean = 0, stretch = 1;
+        if (water || air) {
+            const wave = air ? 4.1 : 2.1;
+            x = Math.sin(t*wave*.6) * (air ? 3 : 1);
+            y = Math.sin(t*wave) * (air ? 4 : 2.5) - Math.sin(arc)*6;
+            lean = Math.sin(t*wave+.4)*2.8;
+        } else if (walking) {
+            if (hop) {
+                y = -hop.lift * 12;
+                el.animalWrap.style.setProperty('--contact', 1-hop.lift*.55*amp);
+            } else {
+                x = rhythm * (gait === 'crawl' ? 3 : 1.15);
+                lean = rhythm * (gait === 'crawl' ? .5 : 1.3);
+                stretch += Math.abs(rhythm) * (gait === 'crawl' ? -.025 : -.014);
+            }
+        } else {
+            // Breathing expands upward from the feet. No idle translation.
+            if (gait === 'hop') el.animalWrap.style.removeProperty('--contact');
+            stretch += .009*Math.sin((elapsed-travelMs)/490);
+        }
+        if (pose === 'idle' && poseSrc.wing0) {
+            showPose('wing'+Math.floor(t*(motion==='gentle'?7:12))%8);
+        } else if (pose === 'idle' && poseSrc.stepLeft) {
+            const beat = air ? Math.sin(t*14) : water ? Math.sin(t*8) : rhythm;
+            const step = (walking || air || water) && Math.abs(beat)>.35;
+            showPose(step ? (beat>0?'stepLeft':'stepRight') : 'idle');
+        }
+        if (animal?.id === 'sloth') { x = y = lean = 0; stretch = 1; }
+        el.animal.style.transform = 'translate('+(x*amp).toFixed(2)+'%, '+(y*amp).toFixed(2)+'%) '+
+            'rotate('+(lean*amp).toFixed(2)+'deg) scaleY('+(1+(stretch-1)*amp).toFixed(4)+')';
+        frameId = requestAnimationFrame(stride);
     }
 
     /**
@@ -333,9 +452,17 @@ NAF.Stage2D = (function () {
         el.barn.style.width = width + 'px';
         el.barn.style.top = (top + (band - h) / 2) + 'px';
         el.barn.style.transform = 'translateX(-50%)';
+        el.sandY = top + (band - h) / 2 + .95*h;
+        resize();
     }
 
-    function resize() { /* CSS handles it */ }
+    function resize() {
+        if (!root) return;
+        paintReef();
+        if (!edgeDistance) return;
+        measureEdge();
+        slide(edgeFraction);
+    }
 
     return {
         setSafeArea: setSafeArea,

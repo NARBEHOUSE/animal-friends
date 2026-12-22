@@ -112,12 +112,8 @@ NAF.UI = (function () {
         return {
             barn: svg('<path d="M6 21 24 8l18 13"/><path d="M10 21v19h28V21"/>' +
                       '<path d="M18 40V28h12v12"/><line x1="24" y1="28" x2="24" y2="40"/>'),
-            // A tank: a glass box with a wave line and a fish, so it reads as an
-            // aquarium and not just a rectangle.
-            tank: svg('<rect x="7" y="11" width="34" height="27" rx="3"/>' +
-                      '<path d="M7 20c5-3 7 3 11 0s7 3 11 0 7 3 12 0"/>' +
-                      '<path d="M18 30c3-4 8-4 11 0-3 4-8 4-11 0z"/>' +
-                      '<path d="M29 30l5-3v6z"/>'),
+            fish: svg('<path d="M5 25Q15 6 32 23L42 14V36L32 27Q15 44 5 25Z"/>' +
+                       '<circle cx="14" cy="24" r="1.6" class="naf-icon-dot"/><circle cx="9" cy="10" r="3"/>'),
             // A gate: two leaves with a diagonal brace each, between two posts.
             gate: svg('<path d="M9 12v26"/><path d="M39 12v26"/>' +
                       '<rect x="13" y="17" width="10" height="16"/>' +
@@ -254,8 +250,7 @@ NAF.UI = (function () {
     }
 
     /**
-     * Dress a barn-shaped frame as one particular zone: a gambrel barn, a glass
-     * tank under a domed hood, or a thatched lodge.
+     * Dress a barn-shaped frame as one particular zone: a gambrel barn, water with waves, or a thatched lodge.
      *
      * The frame's STRUCTURE never changes - a sign above, a roof, a wall with the
      * buttons on its doors, a hint below - so the player's mental model of the
@@ -278,8 +273,8 @@ NAF.UI = (function () {
         frame.style.setProperty('--frame-glass', t.gableGlass);
         frame.style.setProperty('--frame-lamp', t.lamp);
         // Text on the wall. Cream reads on red planks and on timber; on the
-        // tank's pale glass it disappears, so that one flips to dark ink.
-        const dark = (t.shape === 'tank');
+        // reef's pale waves it disappears, so that one flips to dark ink.
+        const dark = (t.shape === 'reef');
         frame.style.setProperty('--frame-ink', dark ? t.wallEdge : '#fff6e4');
         frame.style.setProperty('--frame-ink-shadow',
             dark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.32)');
@@ -301,44 +296,17 @@ NAF.UI = (function () {
             'aria-hidden="true" focusable="false">';
         const loft = '<span class="naf-loft" aria-hidden="true"></span>';
 
-        if (t.shape === 'tank') {
-            // The hood, drawn to match the one tankFacade() puts on the tank in
-            // the game - see js/scenery.js. Every number below is that hood's
-            // own geometry converted into this box, so the menu and the stage
-            // are the same object rather than two things that merely rhyme.
-            //
-            // In the game the hood runs from SHELF (7.85) to TOP (9.8), so it is
-            // 1.95 units tall and 14.3 wide across HOOD_X. Its shape is NOT one
-            // big arch: the sides go straight up for the first half and only
-            // then dome over in a shallow cap. HOOD_TOP is 8.85, which puts the
-            // shoulder at 51% of the hood's height - so here, where y=100 is
-            // the shelf and y=0 the crown, the shoulder lands at y=49.
-            //
-            // What is NOT copied is the overall proportion. In the game the
-            // hood is about 7:1; this box is 3.5:1, because the menu's roof
-            // also has to hold the question text (see .naf-roof-cta). Matching
-            // the features and where they sit WITHIN the hood is what makes it
-            // recognisable; matching the aspect ratio would just make a sliver.
+        if (t.shape === 'reef') {
             const SHOULDER = 48.7;
             const hood = 'M2,100 L2,' + SHOULDER + ' Q49,0 100,0 Q151,0 198,' +
                 SHOULDER + ' L198,100 Z';
-
-            // Five vent slots, not seven, at the game's own spacing: 1.15 units
-            // apart about the centre, which is 15.8 units here. They are flat
-            // 3:1 slots in the game (0.30 by 0.10) - and because this box is
-            // stretched 1.75x horizontally (a 200x100 viewBox in a 3.5:1 frame,
-            // preserveAspectRatio="none"), an ellipse needs rx/ry of about
-            // 1.71 to COME OUT 3:1 on screen rather than going in as 3:1 and
-            // rendering over five to one.
             let vents = '';
             for (let i = -2; i <= 2; i++) {
                 vents += '<ellipse cx="' + (100 + i * 15.8).toFixed(1) +
                     '" cy="16.9" rx="4.5" ry="2.6" fill="rgba(0,0,0,0.26)"/>';
             }
-
             return open +
                 '<defs><linearGradient id="nafhood' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
-                // The game's sheen, stop for stop.
                 '<stop offset="0" stop-color="#fff" stop-opacity="0.26"/>' +
                 '<stop offset="0.55" stop-color="#fff" stop-opacity="0.04"/>' +
                 '<stop offset="1" stop-color="#000" stop-opacity="0.18"/>' +
@@ -347,15 +315,7 @@ NAF.UI = (function () {
                 '" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' +
                 '<path d="' + hood + '" fill="url(#nafhood' + uid + ')"/>' +
                 vents +
-                // The lamp under the front lip, which is what lights the water.
-                // Inset 0.28 units either side and 0.26 tall in the game, so
-                // 3.8 in from each edge and the bottom 13.3% of the hood.
                 '<rect x="5.8" y="86.7" width="188.4" height="13.3" fill="' + t.lamp + '"/>' +
-                // NO loft feature. The game's tank has nothing above the hatch
-                // since the riveted port came out (theme.gable is 'none' - see
-                // gableFeature in scenery.js), and a porthole here was the last
-                // thing making the menu tank and the played tank different
-                // objects.
                 '</svg>';
         }
 
@@ -489,23 +449,18 @@ NAF.UI = (function () {
 
         // --- overlays ---
         el.menu = node('div', 'naf-overlay naf-menu', el.root);
-        bubbleLayer(el.menu);
-        const menuCard = barnCard(el.menu, 'NARBE Animal Friends', 'h1');
-        el.menuFrame = el.menu.querySelector('.naf-barnframe');
-        // The question lives IN the roof, not on the wall - a painted board
-        // hanging under the loft window, porthole or sign, the way the sign
-        // above the whole building hangs on the sky. roofCta() finds the roof
-        // itself, since barnCard() only hands back the wall.
-        el.menuSub = roofCta(el.menuFrame, '');
-        // The buttons sit on the barn doors, inset from the walls. The three
-        // places get the full width of the doors; How to Play, Settings and Exit
-        // share a shorter row below them. Six equal buttons stacked would have
-        // made fitCard shrink every one of them below a comfortable target size,
-        // and the places are what the player came here to choose.
-        el.menuDoors = node('div', 'naf-doors naf-menu-doors', menuCard);
-        el.menuList = node('div', 'naf-list', el.menuDoors);
-        el.menuUtil = node('div', 'naf-list naf-util-row', el.menuDoors);
-        node('p', 'naf-hint', menuCard, 'Tap Space = next · hold Space = back · Enter = choose');
+        const land = node('div', 'book-land', el.menu);
+        land.setAttribute('aria-hidden','true');
+        land.innerHTML = NAF.Book.landscape();
+        const menuCard = node('div', 'naf-card', el.menu);
+        const title = node('h1', 'book-title', menuCard);
+        title.setAttribute('aria-label','Animal Friends');
+        title.innerHTML = NAF.Book.title();
+        el.menuSub = node('p', 'book-greeting', menuCard);
+        el.menuDoors = node('div', 'book-map', menuCard);
+        el.menuList = node('div', 'book-places', el.menuDoors);
+        el.menuUtil = node('div', 'book-links', el.menuDoors);
+        node('p', 'naf-hint', menuCard, 'Space to move   ·   Hold Space to scan back   ·   Enter to choose');
 
         el.modes = node('div', 'naf-overlay naf-modes', el.root);
         bubbleLayer(el.modes);
@@ -958,7 +913,7 @@ NAF.UI = (function () {
         }
         el.root.dataset.zone = NAF.Zones.current().id;
 
-        // The open button belongs to whichever zone we are in: a barn, a tank
+        // The open button belongs to whichever zone we are in: a barn, a reef
         // or a gate, named and pictured as such.
         const zw = NAF.Zones.current();
         el.openChip.innerHTML = ICON[zw.icon] || '';
@@ -1017,11 +972,10 @@ NAF.UI = (function () {
             return {
                 id: 'zone:' + z.id,
                 zone: z.id,
-                label: z.words.visit,
-                labelHtml: '<span class="naf-visit">Visit the </span>' + z.name,
+                label: z.id === 'barn' ? 'Farm' : z.name,
                 icon: z.icon,
                 tone: z.tone,
-                speak: z.words.visit + '. ' + z.animals.length + ' animals to meet.'
+                speak: (z.id === 'barn' ? 'Visit the Farm' : z.words.visit) + '. ' + z.animals.length + ' animals to meet.'
             };
         });
         return items.concat([
@@ -1055,17 +1009,15 @@ NAF.UI = (function () {
 
     function renderMenu() {
         // The barnyard belongs to the player once they have told us their name.
-        el.menuSub.textContent = NAF.Say.greeting();
+        const name = S().get('playerName');
+        el.menuSub.textContent = name ? 'Hello ' + name + '! Where shall we go?' : 'Where shall we go?';
         el.menuList.innerHTML = '';
         el.menuUtil.innerHTML = '';
         menuItems().forEach(function (m) {
             const b = menuButton(m.util ? el.menuUtil : el.menuList,
                 m.label, m.icon, m.tone, m.labelHtml);
             b.dataset.menu = m.id;
-            if (m.util) b.classList.add('naf-menu-util');
-            // The zone you were last in is marked, so coming back to the menu
-            // shows where you have been without saying anything.
-            if (m.zone && m.zone === NAF.Zones.current().id) b.classList.add('naf-menu-here');
+            if (m.zone) NAF.Book.picture(b.querySelector('.naf-icon-chip'), m.zone);
         });
     }
 
@@ -1075,14 +1027,6 @@ NAF.UI = (function () {
                 id: 'menu:' + m.id,
                 el: el.menuDoors.querySelector('[data-menu="' + m.id + '"]'),
                 speak: m.speak,
-                // Landing the highlight on a place turns the whole menu into that
-                // place - building and background both - before anything is
-                // chosen. For a switch user that is the only preview they get:
-                // they cannot hover, so the scan itself has to show them where
-                // they are pointed. The other three items deliberately have no
-                // onFocus, so scanning past How to Play, Settings or Exit leaves
-                // whichever place is showing exactly as it is.
-                onFocus: m.zone ? function () { NAF.Game.previewZone(m.zone); } : null,
                 action: function () {
                     if (m.id === 'exit') return NAF.Game.exit();
                     if (m.id === 'settings') { settingsFrom = 'menu'; return show('settings'); }
@@ -1101,9 +1045,8 @@ NAF.UI = (function () {
      */
     function skinZone(zone) {
         skinBackdrop(zone);
-        skinFrame(el.menuFrame, zone);
         skinFrame(el.modesFrame, zone);
-        // fitCard, because the tank's hood and the thatch's fringe are not the
+        // fitCard, because the reef panel and the thatched roof are not the
         // same height as the gambrel and the frame has to be re-measured.
         fitCard();
     }
@@ -1137,6 +1080,12 @@ NAF.UI = (function () {
         const url = function (c) { return 'url("' + c.toDataURL('image/png') + '")'; };
         // Bottom layer last, the way background shorthand stacks: sky behind
         // hills, hills behind the dressing, the flower bed in front of it all.
+        if (zone.doors === 'swim') {
+            return backdropCache[zone.id] = {
+                reef: url(NAF.Scenery.underwater(t,1280,800,.8)),
+                bed:'none', dressing:'none', hills:'none', sky:'none'
+            };
+        }
         const built = {
             bed: url(NAF.Scenery.bed(t)),
             dressing: url(NAF.Scenery.dressing(t)),
@@ -1166,6 +1115,7 @@ NAF.UI = (function () {
             console.warn('[NAF] Could not draw the menu backdrop:', e);
             return;
         }
+        s.setProperty('--bg-reef', art.reef || 'none');
         s.setProperty('--bg-sky-art', art.sky);
         s.setProperty('--bg-hills-art', art.hills);
         s.setProperty('--bg-dressing-art', art.dressing);

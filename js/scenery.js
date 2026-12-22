@@ -151,17 +151,10 @@ NAF.Scenery = (function () {
         ctx.lineJoin = 'round';
         ctx.lineCap = 'butt';
 
-        if (theme.shape === 'tank') tankFacade(P);
-        else if (theme.shape === 'thatch') thatchFacade(P);
+        if (theme.shape === 'reef') return c;
+        if (theme.shape === 'thatch') thatchFacade(P);
         else barnFacade(P);
 
-        // The opening, punched out so the dark interior shows through it - the
-        // aquarium is the one exception. It has no door at all: the animal
-        // swims into view across the glass instead of stepping out of a hole,
-        // so the "doorway" here would just be a patch of dark nothing sitting
-        // in the middle of a tank that is otherwise full of water. Leaving the
-        // glass solid is what makes that read as one continuous tank rather
-        // than a barn with the wrong paint job.
         if (!g.NO_DOOR) {
             ctx.save();
             ctx.globalCompositeOperation = 'destination-out';
@@ -264,240 +257,77 @@ NAF.Scenery = (function () {
         gableFeature(P, 7.9);
     }
 
-    // --- the aquarium -----------------------------------------------------------
-
-    /**
-     * A fish tank: a chunky glass box on a low plinth, under a hood that
-     * overhangs it on both sides and domes over at the top.
-     *
-     * The overhang and the dome are what carry the read at a glance. A tank drawn
-     * as a plain rectangle is the one shape a child is most likely to see as a
-     * box, a door or a screen; the stepped-out hood is what says "this is a tank"
-     * before any of the water, bubbles or glass detail is even visible.
-     */
-    function tankFacade(P) {
-        const ctx = P.ctx, X = P.X, Y = P.Y, px = P.px, py = P.py, g = P.g, theme = P.theme;
-
-        // All inside the shared envelope: the dome reaches g.TOP exactly and the
-        // hood stops just inside half of g.WIDTH.
-        const HOOD_X = g.WIDTH / 2 - 0.05;
-        const HOOD_TOP = g.TOP - 0.95;      // the dome's shoulders; its crown is g.TOP
-        const SHELF = 7.85;                 // where the hood sits on the glass
-        const GLASS_X = HOOD_X - 0.8;
-        const PLINTH_X = GLASS_X + 0.6;
-        const PLINTH_H = 0.45;
-        const WATER_Y = 7.05;
-
-        // Glass tones. A tank is the only shape that needs them, so they default
-        // here rather than every theme carrying a field two zones never read.
-        const pane = theme.pane || ['#9ee4f2', '#2f88ab'];
-
-        ctx.fillStyle = theme.wall;
-        ctx.strokeStyle = theme.wallEdge;
-        ctx.lineWidth = 7;
-
-        // One closed outline, plinth through hood, so the silhouette is one shape.
-        ctx.beginPath();
-        ctx.moveTo(X(-PLINTH_X), Y(0));
-        ctx.lineTo(X(-PLINTH_X), Y(PLINTH_H));
-        ctx.lineTo(X(-GLASS_X), Y(PLINTH_H));
-        ctx.lineTo(X(-GLASS_X), Y(SHELF));
-        ctx.lineTo(X(-HOOD_X), Y(SHELF));
-        ctx.lineTo(X(-HOOD_X), Y(HOOD_TOP));
-        ctx.quadraticCurveTo(X(-HOOD_X * 0.52), Y(g.TOP), X(0), Y(g.TOP));
-        ctx.quadraticCurveTo(X(HOOD_X * 0.52), Y(g.TOP), X(HOOD_X), Y(HOOD_TOP));
-        ctx.lineTo(X(HOOD_X), Y(SHELF));
-        ctx.lineTo(X(GLASS_X), Y(SHELF));
-        ctx.lineTo(X(GLASS_X), Y(PLINTH_H));
-        ctx.lineTo(X(PLINTH_X), Y(PLINTH_H));
-        ctx.lineTo(X(PLINTH_X), Y(0));
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // --- the hood ---
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(X(-HOOD_X), Y(SHELF));
-        ctx.lineTo(X(-HOOD_X), Y(HOOD_TOP));
-        ctx.quadraticCurveTo(X(-HOOD_X * 0.52), Y(g.TOP), X(0), Y(g.TOP));
-        ctx.quadraticCurveTo(X(HOOD_X * 0.52), Y(g.TOP), X(HOOD_X), Y(HOOD_TOP));
-        ctx.lineTo(X(HOOD_X), Y(SHELF));
-        ctx.closePath();
-        ctx.clip();
-        ctx.fillStyle = theme.roof;
-        ctx.fillRect(0, 0, P.size, P.size);
-        // A soft sheen across the top of the dome.
-        const sheen = ctx.createLinearGradient(0, Y(g.TOP), 0, Y(SHELF));
-        sheen.addColorStop(0, 'rgba(255,255,255,0.26)');
-        sheen.addColorStop(0.55, 'rgba(255,255,255,0.04)');
-        sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
-        ctx.fillStyle = sheen;
-        ctx.fillRect(0, 0, P.size, P.size);
-        // Vent slots on the crown, rounded, well clear of the dome's edge.
-        ctx.fillStyle = 'rgba(0,0,0,0.26)';
-        for (let i = -2; i <= 2; i++) {
-            const vx = i * 1.15;
-            ctx.beginPath();
-            ctx.ellipse(X(vx), Y(HOOD_TOP + 0.62), 0.30 * px, 0.10 * py, 0, 0, Math.PI * 2);
-            ctx.fill();
+    // One continuous underwater scene. Keep the clear swimming lane wide,
+    // and align the sand with the animals' feet in both stage renderers.
+    function underwater(theme, width, height, sandLine, simple = false) {
+        const W = Math.max(1,Math.round(width)), H = Math.max(1,Math.round(height));
+        const c = canvas(W,H), ctx = c.getContext('2d');
+        const y = H * Math.max(.34, Math.min(.95, sandLine));
+        const size = Math.min(W * .75, H), tau = Math.PI*2;
+        function path(d, color, stroke, lineWidth) {
+            const p = new Path2D(d);
+            if (color) { ctx.fillStyle = color; ctx.fill(p); }
+            if (stroke) { ctx.lineWidth = lineWidth; ctx.strokeStyle = stroke; ctx.stroke(p); }
         }
-        ctx.restore();
-
-        // The lamp under the hood's front lip, which is what lights the water.
-        ctx.fillStyle = theme.lamp;
-        ctx.fillRect(X(-HOOD_X + 0.28), Y(SHELF), (HOOD_X - 0.28) * 2 * px, 0.26 * py);
-
-        // --- the water ---
-        const gx = GLASS_X - 0.52;
-        const gy0 = PLINTH_H + 0.30;
-        const gy1 = SHELF - 0.34;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(X(-gx), Y(gy1), gx * 2 * px, (gy1 - gy0) * py);
-        ctx.clip();
-
-        const water = ctx.createLinearGradient(0, Y(WATER_Y), 0, Y(gy0));
-        water.addColorStop(0, pane[0]);
-        water.addColorStop(1, pane[1]);
-        ctx.fillStyle = water;
-        ctx.fillRect(X(-gx), Y(WATER_Y), gx * 2 * px, (WATER_Y - gy0) * py);
-
-        // The air above the water line, paler than the water below it.
-        ctx.fillStyle = 'rgba(232,250,255,0.55)';
-        ctx.fillRect(X(-gx), Y(gy1), gx * 2 * px, (gy1 - WATER_Y) * py);
-
-        // The water line itself, with a gentle wave along it.
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        for (let x = -gx; x <= gx; x += 0.08) {
-            const y = WATER_Y + Math.sin(x * 1.9) * 0.09;
-            if (x === -gx) ctx.moveTo(X(x), Y(y)); else ctx.lineTo(X(x), Y(y));
+        function oval(x, cy, rx, ry, color, angle=0) {
+            ctx.fillStyle=color; ctx.beginPath(); ctx.ellipse(x,cy,rx,ry,angle,0,tau); ctx.fill();
         }
-        ctx.stroke();
-
-        // Broad vertical highlights down the glass, well away from the doorway so
-        // they never read as part of the hatch.
-        ctx.strokeStyle = 'rgba(255,255,255,0.15)';
-        ctx.lineWidth = 26;
-        ctx.beginPath();
-        [-4.9, -3.5, 3.5, 4.9].forEach(function (x) {
-            ctx.moveTo(X(x), Y(gy0 + 0.1)); ctx.lineTo(X(x), Y(gy1 - 0.1));
-        });
-        ctx.stroke();
-
-        // --- what lives in the tank ---
-        // Gravel, planting and a couple of little fish, either side of where a
-        // doorway would be. The reveal's animal swims in on top of this, not
-        // through a hole in it, so none of this can be mistaken for the animal -
-        // and without it the glass is a plain blue rectangle, which is the
-        // least interesting thing a fish tank could possibly be. With no
-        // opening to split around, the two clusters just divide the full width
-        // between them instead of flanking a gap.
-        [-1, 1].forEach(function (side) {
-            const x0 = side < 0 ? -gx : (g.NO_DOOR ? 0.35 : g.OPENING_HALF + 0.35);
-            const x1 = side < 0 ? (g.NO_DOOR ? -0.35 : -g.OPENING_HALF - 0.35) : gx;
-            const mid = (x0 + x1) / 2;
-
-            // Plants first, so the gravel buries their stems.
-            ctx.strokeStyle = 'rgba(30,120,96,0.85)';
-            ctx.lineCap = 'round';
-            for (let p = 0; p < 5; p++) {
-                const bx = x0 + 0.35 + (p / 4) * (x1 - x0 - 0.7);
-                const hgt = 1.5 + ((p * 7) % 5) * 0.34;
-                ctx.lineWidth = 12;
-                ctx.beginPath();
-                ctx.moveTo(X(bx), Y(gy0 + 0.25));
-                ctx.quadraticCurveTo(X(bx + side * 0.42), Y(gy0 + hgt * 0.6),
-                                     X(bx + side * 0.16), Y(gy0 + hgt));
-                ctx.stroke();
+        ctx.lineJoin=ctx.lineCap='round';
+        ctx.fillStyle=ramp(ctx,0,0,0,y,simple ? theme.skyFlat : theme.sky);
+        ctx.fillRect(0,0,W,H);
+        const light=ctx.createRadialGradient(W*.32,0,0,W*.32,0,.7*H);
+        light.addColorStop(0,theme.sunGlow); light.addColorStop(1,'#acf9ff00');
+        ctx.fillStyle=light; ctx.fillRect(0,0,W,y);
+        if (!simple) {
+            const ray=ramp(ctx,0,0,0,y,['#eaffff65','#bbfeff21','#9cffff00']);
+            for (const [x,w,tilt] of [[.09,.018,-.22],[.17,.055,-.17],[.245,.018,-.16],[.32,.08,-.095],[.415,.015,-.08],[.5,.036,-.035],[.73,.071,.11],[.84,.013,.14],[.88,.026,.19]]) {
+                path('M'+W*x+' 0h'+w*W+'l'+(tilt+w)*W+' '+y+'h'+(-w*W*2.7)+'Z',ray);
             }
-            ctx.lineCap = 'butt';
-
-            // Gravel: a low mound of pebbles along the floor of the glass.
-            ctx.fillStyle = '#c9b184';
-            ctx.beginPath();
-            ctx.moveTo(X(x0), Y(gy0));
-            for (let x = x0; x <= x1; x += 0.22) {
-                ctx.lineTo(X(x), Y(gy0 + 0.34 + Math.sin(x * 5.1) * 0.10));
+            for (let i=0; i<42; i++) oval(W*((i*53)%101)/100,H*(.004+.055*Math.sin(i*17)**2),size*(.02+.046*Math.cos(i)**2),size*.003,'#ecffff40',Math.sin(i)*.08);
+            for(const side of [0,1]) {
+                ctx.save(); ctx.translate(side*W,y);ctx.scale(side?-W:W,size);
+                path('M0 0V-.38 Q.06 -.42 .1 -.29T.22 -.22 Q.28 -.2 .3 -.16T.54 -.105V0Z','#10678977');
+                path('M0 0V-.27 Q.05 -.33 .11 -.2T.28 -.13 Q.31 -.105 .52 -.072V0Z','#105e8199');
+                ctx.restore();
             }
-            ctx.lineTo(X(x1), Y(gy0));
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.28)';
-            for (let k = 0; k < 14; k++) {
-                const kx = x0 + ((k * 0.37) % (x1 - x0));
-                ctx.beginPath();
-                ctx.arc(X(kx), Y(gy0 + 0.16 + (k % 3) * 0.07), 0.075 * px, 0, Math.PI * 2);
-                ctx.fill();
+        }
+        const sand=ramp(ctx,0,y-.06*size,0,H,theme.ground);
+        path('M0 '+(y-.074*size)+'q'+W*.22+' '+size*.055+' '+W*.46+' '+size*.02+'T'+W+' '+(y-.06*size)+'V'+H+'H0Z',sand);
+        if (simple) return c;
+        for(let i=0;i<70;i++){
+            oval(((i*89)%143)*W/143,y+(H-y)*(.03+.91*Math.sin(i*4.3)**2),(.004+.012*(i%4))*size,.003*size,i%3?'#fef9cf69':'#cb976a73');
+        }
+        for(const side of [0,1]) {
+            ctx.save(); ctx.translate(side*W,y+size*(side?.06:.032));
+            ctx.scale((side?-1:1)*size/640,size/640);
+            for (let i=0;i<8;i++) {
+                ctx.save();ctx.translate(14+i*16,0);ctx.rotate(-.37+i*.105);
+                ctx.scale(.85,.56+Math.sin(i+side)**2*.57);
+                path('M0 0 C-67 -81 30 -128 -16 -229 C69 -175 -22 -101 13 -17Z',i%2?'#27b29a':'#198a87');
+                path('M5 -13C-22 -75 16 -114 -3 -177',null,'#8be8b98c',3);
+                ctx.restore();
             }
-
-            // One little fish, mid-water, facing the doorway.
-            const fy = gy0 + 2.5;
-            ctx.fillStyle = side < 0 ? '#ffb347' : '#ff8fa8';
-            ctx.beginPath();
-            ctx.ellipse(X(mid), Y(fy), 0.52 * px, 0.30 * py, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();                                  // tail, on the outside
-            ctx.moveTo(X(mid - side * 0.44), Y(fy));
-            ctx.lineTo(X(mid - side * 0.86), Y(fy + 0.30));
-            ctx.lineTo(X(mid - side * 0.86), Y(fy - 0.30));
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = 'rgba(0,0,0,0.75)';               // eye, facing in
-            ctx.beginPath();
-            ctx.arc(X(mid + side * 0.24), Y(fy + 0.07), 0.075 * px, 0, Math.PI * 2);
-            ctx.fill();
-        });
-
-        // Bubbles rising from the gravel. Few and large: at nine small dots a
-        // column they read as a dotted line rather than as bubbles.
-        ctx.fillStyle = 'rgba(255,255,255,0.78)';
-        [-5.0, 5.0].forEach(function (bx, col) {
-            for (let i = 0; i < 5; i++) {
-                const t = i / 4;
-                const by = gy0 + 0.5 + t * (WATER_Y - gy0 - 0.9);
-                const r = (0.13 + t * 0.16) * px;
-                const wob = Math.sin(t * 4.2 + col * 2.1) * 0.30;
-                ctx.beginPath();
-                ctx.arc(X(bx + wob), Y(by), r, 0, Math.PI * 2);
-                ctx.fill();
+            oval(56,-2,75,43,'#35738e',.1);
+            oval(117,8,58,30,'#4c8c99',-.2);
+            ctx.save();ctx.translate(side?85:116,20);ctx.scale(side?.85:1,side?1.21:.92);
+            const fan='M0 0Q16 -41 0 -77T5 -151 M4 -62Q-48 -72 -44 -127 M-29 -82Q-57 -85 -68 -108 M-3 -99Q39 -108 40 -147 M6 -31Q35 -36 46 -71 M35 -49Q64 -55 66 -84';
+            path(fan,null,'#bd506f',17);path(fan,null,'#ff8277',13);
+            ctx.translate(-2,-3);path(fan,null,'#ffb193',4);
+            ctx.restore();
+            for(let i=0;i<6;i++){
+                const x=23+35*i, h=19+11*Math.sin(i+side);
+                oval(x,19,28,h,['#437186','#75a5a0','#756a92'][i%3]);
+                oval(x-6,19-h*.54,10,h*.18,'#d5fffc60',-.25);
             }
-        });
-        ctx.restore();
-
-        // --- the frame ---
-        // A thick band right around the glass, plus chunky corner brackets. The
-        // brackets are what make it read as a built tank rather than a window.
-        ctx.strokeStyle = theme.trim;
-        ctx.lineWidth = 20;
-        ctx.strokeRect(X(-gx - 0.18), Y(gy1 + 0.18),
-                       (gx + 0.18) * 2 * px, (gy1 - gy0 + 0.36) * py);
-
-        ctx.lineWidth = 26;
-        ctx.lineCap = 'round';
-        const bl = 1.15;
-        [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(function (s) {
-            const cx = s[0] * (gx + 0.18);
-            const cy = s[1] > 0 ? (gy1 + 0.18) : (gy0 - 0.18);
-            ctx.beginPath();
-            ctx.moveTo(X(cx), Y(cy - s[1] * bl));
-            ctx.lineTo(X(cx), Y(cy));
-            ctx.lineTo(X(cx - s[0] * bl), Y(cy));
-            ctx.stroke();
-        });
-        ctx.lineCap = 'butt';
-
-        // --- the plinth ---
-        ctx.fillStyle = theme.wallEdge;
-        ctx.fillRect(X(-PLINTH_X), Y(PLINTH_H), PLINTH_X * 2 * px, PLINTH_H * py);
-        ctx.fillStyle = 'rgba(255,255,255,0.20)';
-        ctx.fillRect(X(-PLINTH_X), Y(PLINTH_H), PLINTH_X * 2 * px, 0.10 * py);
-
-        // The round port sits between the head of the hatch and the water line,
-        // where the barn's loft window sits relative to its doors.
-        gableFeature(P, 6.18);
+            for(let i=0;i<9;i++){
+                const x=123+31*Math.sin(i*2), cy= -190-i*23, r=4+(i*11)%10;
+                oval(x,cy,r,r,'#cefbff29');
+                ctx.strokeStyle='#d6ffff9e';ctx.lineWidth=1.5;ctx.stroke();
+                oval(x-r*.33,cy-r*.48,r*.29,r*.15,'#ffffffef',-.55);
+            }
+            ctx.restore();
+        }
+        return c;
     }
 
     // --- the safari -------------------------------------------------------------
@@ -1256,6 +1086,7 @@ NAF.Scenery = (function () {
     }
 
     return {
+        underwater: underwater,
         sky: sky,
         hills: hills,
         cloud: cloud,

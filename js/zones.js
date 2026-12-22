@@ -101,7 +101,7 @@ NAF.Zones = (function () {
             ground: ['#5a8733', '#5b8a33', '#5c8b34'],
             scuff: 'rgba(0,0,0,0.09)',
             // The building. `shape` is its silhouette, drawn in scenery.js:
-            // gambrel | tank | thatch. Every shape must stay inside the same
+            // gambrel | reef | thatch. Every shape must stay inside the same
             // envelope, which is what the camera framing solve fits to the
             // screen - see geom() in stage3d.js. `roofDetail` is the line
             // colour of the roof's boards.
@@ -174,10 +174,10 @@ NAF.Zones = (function () {
         name: 'Aquarium',
         words: {
             visit: 'Visit the Aquarium',
-            place: 'tank',
-            openLabel: 'Open the Tank',
-            openSpoken: 'Open the tank',
-            inside: 'in the tank',
+            place: 'ocean',
+            openLabel: 'Meet an Animal',
+            openSpoken: 'Meet an animal',
+            inside: 'under the sea',
             board: 'aquarium'
         },
         // No door: the animal swims into view across the open glass instead of
@@ -185,7 +185,7 @@ NAF.Zones = (function () {
         // that changes about the reveal, and scenery.js for the glass itself,
         // which is drawn with no doorway cut into it at all.
         doors: 'swim',
-        icon: 'tank',
+        icon: 'fish',
         tone: 'blue',
         animals: [
             a('fish', 'Fish', 'Blub', '🐟', 0.78),
@@ -218,22 +218,18 @@ NAF.Zones = (function () {
             a('seasnail', 'Sea Snail', 'Slide', '🐌', 0.60)
         ],
         theme: {
-            // Underwater. The gradient runs the other way from the barn's: dark
-            // in the depths at the top, brightening toward the sandy floor.
-            sky: ['#04314f', '#0a5b83', '#2b91b4', '#5cbcd6'],
-            skyFlat: ['#0d6b95', '#5fc3dd'],
-            sunGlow: 'rgba(198,244,255,0.85)',
+            // Sunlight fades from the surface down to the reef.
+            sky: ['#55e7ed', '#24bcd7', '#167dae', '#105080'],
+            skyFlat: ['#5bcfdc', '#247fa8'],
+            sunGlow: 'rgba(207,255,249,0.85)',
             cloud: 'rgba(214,248,255,0.34)',   // drifting light, not cloud
             hills: ['#2b7f96', '#175d75'],     // far reef bands
             // Sand, pushed warm and light on purpose: a true tan under this
             // zone's cool ambient came out a muddy grey-green.
-            ground: ['#d8c391', '#e2cf9f', '#ead9ac'],
+            ground: ['#eed29f', '#ffe6a6', '#dfb37e'],
             scuff: 'rgba(255,255,255,0.10)',   // ripples, lighter not darker
-            shape: 'tank',
-            wall: '#2f7f9e',                   // the tank's frame and hood
-            // The water in the glass, top to bottom. Only the tank shape reads
-            // this; the other two have no glass to fill.
-            pane: ['#9ee4f2', '#2f88ab'],
+            shape: 'reef',
+            wall: '#2f7f9e',
             wallEdge: '#0d3b50',
             trim: '#e8f7fb',
             roof: '#2a6f8c',
