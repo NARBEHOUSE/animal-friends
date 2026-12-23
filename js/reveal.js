@@ -110,6 +110,8 @@ NAF.Reveal = (function () {
         const doorMs = S.doorMs();
         const water = NAF.Zones.current().doors === 'swim';
         const flies = NAF.Friends.motion(a.id) === 'fly';
+        const perched = a.id==='sloth' && !a.art?.idle;
+        const steps = !water && !flies && !perched && a.id!=='snake';
         const lookMs = S.lookingMs();
 
         // Beat 0 - the press. Zero delay, always, before anything else.
@@ -139,10 +141,10 @@ NAF.Reveal = (function () {
         const outAt = waitMs + doorMs;
         const outMs = water ? 1500 : 1000;
         at(outAt, function () {
-            if (!water && !flies) NAF.Audio.play('footsteps', 0.8);
+            if (steps) NAF.Audio.play('footsteps', 0.8);
             stage.bringOut(outMs);
         });
-        if (!water && !flies) at(outAt + outMs - 120, function () { NAF.Audio.play('landing', 0.7); });
+        if (steps) at(outAt + outMs - 120, function () { NAF.Audio.play('landing', 0.7); });
 
         // Beat 4 - the call. The animal's own recording, where it has one:
         // sounds/animals/<id>.wav, played as it poses and pops. Where it does
@@ -260,7 +262,8 @@ NAF.Reveal = (function () {
         // off in the middle of its own sentence.
         contentUntil = Date.now() + contentEnd;
 
-        // Beat 7 - leave through the left edge.
+        // Beat 7 - most visitors leave to the left. Close the gates around
+        // the sloth and let the sea grass cover the three seabed visitors.
         //
         // awayAt above covers this reveal's OWN caption, but not one that
         // arrived on top of it: filling the board speaks and shows a cheer of
@@ -278,14 +281,15 @@ NAF.Reveal = (function () {
             // walk off mid-sentence whenever that was the longer of the two.
             const left = Math.max(NAF.UI.bannerBusyMs(), NAF.Voice.busyMs());
             if (left > 0) { at(left + 200, goAway); return; }
-            const exitMs = S.get('moves') === 'still' ? 900 : 2600;
+            const exitMs = perched ? doorMs : S.get('moves') === 'still' ? 900 : NAF.Friends.onReef(a.id) ? 1500 : 2600;
+            const closeAt = perched ? 0 : exitMs - 200;
             stage.putAway(exitMs);
-            if (!water && !flies) NAF.Audio.play('footsteps', 0.55);
-            at(exitMs - 200, function () {
+            if (steps) NAF.Audio.play('footsteps', 0.55);
+            at(closeAt, function () {
                 stage.closeDoors(doorMs);
                 if (!water) NAF.Audio.play(SND().open, 0.6);
             });
-            at(exitMs - 200 + doorMs, function () {
+            at(closeAt + doorMs, function () {
                 NAF.Audio.play(SND().close);
                 running = false;
                 current = null;

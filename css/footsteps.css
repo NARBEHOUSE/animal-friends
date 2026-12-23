@@ -36,6 +36,20 @@
 }
 .s2d.s2d-preset-simple .s2d-animal-wrap::before { opacity:calc(.68 * var(--contact, 1)); }
 .s2d.s2d-preset-contrast .s2d-animal-wrap::before { display:none; }
+/* Pin the sloth behind the two gate leaves, even during the call. */
+.s2d[data-branch="yes"][data-moves].s2d-out .s2d-animal-wrap {
+    bottom:26%; width:62%; margin-left:-31%; z-index:auto;
+    transition:none; scale:1; translate:none;
+}
+.s2d[data-branch="yes"][data-moves].s2d-at-left.s2d-out .s2d-animal-wrap { margin-left:-33%; }
+.s2d[data-branch="yes"][data-moves].s2d-at-right.s2d-out .s2d-animal-wrap { margin-left:-29%; }
+.s2d[data-branch="yes"] .s2d-animal {
+    translate:none; width:150%; left:-25%; object-fit:fill;
+    clip-path:inset(0 15.6%);
+}
+.s2d[data-branch="yes"].s2d-at-left .s2d-animal { clip-path:inset(0 13.45% 0 17.75%); }
+.s2d[data-branch="yes"].s2d-at-right .s2d-animal { clip-path:inset(0 17.75% 0 13.45%); }
+.s2d[data-branch="yes"] .s2d-animal-wrap::before { display:none; }
 .s2d[data-moves]:is([data-gait="fly"],[data-gait="swim"]) .s2d-animal-wrap {
     bottom:48%;
     translate:var(--travel-x, 0px) 50%;

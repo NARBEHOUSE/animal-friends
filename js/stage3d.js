@@ -270,9 +270,9 @@ NAF.Stage3D = (function () {
         });
 
         // Interior back wall - pre-blurred, which is the depth of field
-        // Sized to cover everything visible through the opening while staying
-        // hidden behind the barn body, so it never pokes out around the facade.
-        nodes.interior = plane(13, 11, new THREE.MeshStandardMaterial({
+        // The loop projects this rectangle through the doorway onto the
+        // back wall. A small overlap hides the seams behind the doorposts.
+        nodes.interior = plane(2*OPENING_HALF+.6, DOOR_H+.6, new THREE.MeshStandardMaterial({
             map: t.interior, roughness: 1, metalness: 0
         }));
         nodes.interior.position.set(0, 3.4, Z.interior);
@@ -792,14 +792,18 @@ NAF.Stage3D = (function () {
         if (!a || !scene) return;
         const builtIn = !a.art?.idle && NAF.Friends?.has(a.id);
         gait = builtIn ? NAF.Friends.motion(a.id) : zone.doors === 'swim' ? 'swim' : 'walk';
-        const poses = ['idle', 'call', 'happy'];
+        const poses = NAF.Friends?.posesFor(a.id,builtIn) || ['idle','call','happy'];
         sideView = builtIn && NAF.Friends.sideView(a.id) && zone.doors !== 'swim';
-        if (sideView) for (let i=0; i<8; ++i) poses.push('stride'+i);
-        else if (builtIn && NAF.Friends.flaps(a.id)) for (let i=0; i<8; ++i) poses.push('wing'+i);
-        else if (builtIn) poses.push('stepLeft','stepRight');
         for (const pose of poses) {
-            poseTex[pose] = textureFor(NAF.Animals.artFor(a,pose));
-            footline[pose] = builtIn ? NAF.Friends.ground(a.id, pose.startsWith('st') ? 'idle' : pose) : 1;
+            poseTex[pose] = builtIn && a.id==='sloth' ? tex(NAF.Friends.perch(pose)) : textureFor(NAF.Animals.artFor(a,pose));
+            footline[pose] = builtIn ? (['idle','call','happy'].includes(pose) ?
+                NAF.Friends.ground(a.id,pose) : footline.idle) : 1;
+        }
+        if(builtIn && NAF.Friends.onReef(a.id)){
+            NAF.Friends.kelpFrames(poseTex.idle.image,(key,canvas)=>{
+                poseTex[key]=tex(canvas);
+                footline[key]=footline.idle;
+            });
         }
         nodes.animal.castShadow = zone.doors !== 'swim';
         const s = (a.scale || 1) * REVEAL_SCALE;
@@ -852,6 +856,9 @@ NAF.Stage3D = (function () {
     function openDoors(ms) {
         anim.doorTarget = 1;
         anim.doorRate = 1000 / Math.max(120, ms);
+        // The branch is part of the hut. It is already occupied when
+        // the gates begin to open and stays there until they close.
+        if (poseTex.swing0) bringOut(ms);
         if (dollyOn() && !sideView && animal?.id !== 'sloth') anim.dollyTarget = 1;
     }
 
@@ -905,36 +912,33 @@ NAF.Stage3D = (function () {
         const amp = motion === 'still' ? 0 : motion === 'gentle' ? 0.45 : 1;
         const water = zone.doors === 'swim';
         const airborne = gait === 'fly', swimming = gait === 'swim';
-        const travel = leaving ? 1-p : p;
-        const cycles = leaving ? 4 : gait === 'hop' ? 2 : 1.5;
-        const phase = travel * cycles;
-        const step = Math.sin(phase * Math.PI * 2);
+        const progress = leaving ? 1-p : p;
+        const jump = sideView && gait === 'hop' ? NAF.Footsteps.hop(progress,leaving) : null;
+        const travel = jump ? jump.distance : progress;
+        // The non-profile idle animation has its own rhythm. Walking poses
+        // below follow the measured position, including exit acceleration.
+        const step = Math.sin(progress * (leaving ? 8 : 3) * Math.PI);
         const wave = Math.sin(t * (airborne ? 8 : 3.4) + bobPhase);
         const swing = (airborne || swimming ? wave : step) * amp;
         const moving = p > 0 && p < 1;
         const contact = !airborne && !swimming;
         const walking = sideView && moving && amp && expression === 'idle';
         const flapping = poseTex.wing0 && expression === 'idle' && amp;
-        const frame = flapping ? 'wing' + (Math.floor(t*(motion==='gentle'?7:12))%8) :
-            walking ? 'stride' + (Math.floor(phase*8)%8) :
-            expression === 'idle' && amp && poseTex.stepLeft &&
-            (moving || !contact) && Math.abs(swing) > .32 * amp
-                ? (swing > 0 ? 'stepLeft' : 'stepRight') : expression;
-        displayPose(frame);
-
+        const stroke = poseTex.swim0 && expression==='idle' && amp && (swimming || moving);
+        const hanging = poseTex.swing0 && expression==='idle' && amp;
         const group = nodes.animalGroup;
-        const arrival = leaving ? 1 : p;
+        const arrival = leaving ? 1 : travel;
         const arc = arrival * arrival * (3 - 2 * arrival);
         const size = (animal.scale || 1) * REVEAL_SCALE;
         const emerge = Math.max(0, (arrival - .42) / .58);
         const growth = emerge * emerge * (3 - 2 * emerge);
-        const onBranch = animal.id === 'sloth';
+        const onBranch = !!poseTex.swing0, onSand = !!poseTex.kelp0;
         const halfWidth = (CAM_Z_REST - ANIMAL_Z_OUT) * Math.tan(THREE.MathUtils.degToRad(camera.fov)/2) * camera.aspect;
         // Size visitors against open water, independent of the old doorway.
         // Large species stay a little larger, with a floor for small animals.
         const swimSize = Math.min(reefBand * (.81 + .12 * (animal.scale || 1)), halfWidth * 1.55);
         const scale = water ? swimSize / 3.6 :
-            onBranch ? 1.55 : sideView ? 1.57 + Math.min(.18, .48 * (size/2 - 1)) :
+            onBranch ? 1.36 : sideView ? 1.57 + Math.min(.18, .48 * (size/2 - 1)) :
             Math.min(size,1.30) * (1 - growth) + size * growth;
         group.scale.set(scale, scale, 1);
         // Use the camera frustum, including the width of the entire portrait.
@@ -942,30 +946,46 @@ NAF.Stage3D = (function () {
         const edge = halfWidth + scale*1.9 + .7;
         const stop = water ? Math.sign(restX)*Math.min(Math.abs(restX),halfWidth*.15) :
             sideView && !restX ? -.8 : restX;
-        if (leaving) {
+        if (onBranch) {
+            // Safari gates fold inward by DOOR_W. Leave clearance behind them.
+            group.position.set(stop*.09,0,Z.barn-DOOR_W-.25);
+        } else if (onSand) {
+            group.position.set(stop,0,ANIMAL_Z_OUT);
+        } else if (leaving) {
             // Stay in front of the doors at full size until the tail is clear.
             group.position.x = stop - (edge + stop) * travel * (.85 + .15 * travel);
             group.position.z = ANIMAL_Z_OUT;
         } else if (water) {
             group.position.x = edge + (stop-edge)*p*(1.62-.62*p);
             group.position.z = ANIMAL_Z_OUT;
-        } else if (onBranch) {
-            group.position.set(stop,0,ANIMAL_Z_OUT);
         } else if (sideView) {
             const stride = motion === 'gentle' ? .76 : 1.46;
-            group.position.x = stop + stride * (1-p);
+            group.position.x = stop + stride * (1-travel);
             group.position.z = -8.55 + (ANIMAL_Z_OUT+8.55)*arc;
         } else {
             group.position.x = stop * arc + (1-arc)*swing*.06;
             group.position.z = ANIMAL_Z_IN + (ANIMAL_Z_OUT - ANIMAL_Z_IN) * p * (1.6 - .6*p);
         }
 
-        const hop = moving && gait === 'hop' ? .28 * Math.sin(phase*Math.PI)**2 * amp : 0;
+        // The sprite and the horizontal path share world units. Their ratio
+        // is unchanged by the camera's perspective and the screen resolution.
+        const frame = onSand && p<1 ? NAF.Friends.kelpFrame(p) :
+            onSand && amp && expression==='idle' ? NAF.Friends.waterFrame(animal.id,t,motion==='gentle') :
+            hanging ? 'swing'+(Math.floor(t*(motion==='gentle'?1.6:2.8))%8) :
+            stroke ? NAF.Friends.waterFrame(animal.id,t,motion==='gentle') :
+            flapping ? 'wing' + (Math.floor(t*(motion==='gentle'?7:12))%8) :
+            walking ? 'stride' + (jump ? jump.stride :
+                NAF.Footsteps.walk(animal.id,stop-group.position.x,3.6*scale)) :
+            expression === 'idle' && amp && poseTex.stepLeft &&
+            (moving || !contact) && Math.abs(swing) > .32 * amp
+                ? (swing > 0 ? 'stepLeft' : 'stepRight') : expression;
+        displayPose(frame);
+        const hop = jump ? .42 * jump.lift * amp : 0;
         const greeting = Math.sin(Math.PI * anim.pop) * amp;
-        const compression = sideView || onBranch ? 0 : .032 * greeting + (contact ? .018 * Math.abs(swing) : 0);
-        const width = 1 + compression * .6, height = 1 - compression;
+        const compression = sideView || onBranch || onSand ? 0 : .032 * greeting + (contact ? .018 * Math.abs(swing) : 0);
+        const width = onBranch ? 1.5 : 1 + compression * .6, height = 1 - compression;
         const feet = 3.6 * (footline[frame] - .5);
-        const center = contact ? feet * height + hop + (water ? .03 / scale : 0) :
+        const center = onBranch ? 2.74/scale : contact ? feet * height + hop + (water ? .03 / scale : 0) :
             (water ? reefBand * .5 : 3.6) / scale + wave * .095 * amp;
         const angle = contact ? 0 : swing * .045;
         nodes.animal.position.y = center;
@@ -976,14 +996,14 @@ NAF.Stage3D = (function () {
         nodes.animalOutline.scale.set(width * outlineSize, height * outlineSize, 1);
         nodes.animalGlow.position.y = center;
 
-        const opacity = water || leaving ? 1 : Math.min(1, p * 6);
+        const opacity = water || leaving || onBranch ? 1 : Math.min(1, p * 6);
         nodes.animal.material.opacity = opacity;
         nodes.animalOutline.material.opacity = opacity * .48;
         nodes.animalGlow.material.opacity = opacity * .9;
-        nodes.contact.visible = (contact || !water) && preset !== 'contrast';
-        nodes.contact.material.opacity = opacity * (airborne ? .14 : .54 - hop);
-        nodes.contact.scale.x = 1 - hop * .5;
-        if (p <= .001 && !anim.animalOut) group.visible = false;
+        nodes.contact.visible = !onBranch && (contact || !water) && preset !== 'contrast';
+        nodes.contact.material.opacity = opacity * (airborne ? .14 : .54 - hop * .75) * (onSand?p:1);
+        nodes.contact.scale.x = 1 - hop * .4;
+        if (leaving && (onBranch ? anim.door===0 && !anim.doorTarget : p <= .001)) group.visible = false;
     }
 
     let last = 0;
@@ -1075,6 +1095,13 @@ NAF.Stage3D = (function () {
         camera.position.x = Math.sin(t * 0.13) * 0.10;
         camera.position.y = CAM_Y + Math.sin(t * 0.17) * 0.05 - anim.nudge * 0.05;
         camera.lookAt(0, LOOK_Y, -8);
+
+        // The camera moves up on a tall display. A fixed rear wall could
+        // peek over the roof. Extrapolate the rays through the door corners.
+        const ratio=(camera.position.z-Z.interior)/(camera.position.z-Z.barn);
+        nodes.interior.scale.set(ratio,ratio,1);
+        nodes.interior.position.x=camera.position.x*(1-ratio);
+        nodes.interior.position.y=DOOR_H*.5*ratio+camera.position.y*(1-ratio);
 
         renderer.render(scene, camera);
     }

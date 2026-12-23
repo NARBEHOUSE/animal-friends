@@ -6,17 +6,12 @@
  * zone's animals, so the game modes, the choice boards and the reveal need to
  * know nothing about zones at all.
  *
- * Everything about an animal lives in one registry entry. Nothing else in the
- * codebase knows an animal by name. Upgrading a whole zone to real art is
- * dropping PNGs into art/ and filling in that zone's `art` fields - if that ever
- * stops being true, the abstraction is broken and it is worth fixing before
- * adding features.
- *
- * Tier 0  emoji rendered to an offscreen canvas at the same pixel size the real
- *         PNG will be, so the plane, the alpha shadow and the layout are
- *         identical on day one and on shipping day.
- * Tier 1  ComfyUI PNGs.
- * Tier 2  reviewed PNGs plus recorded audio.
+ * The built-in cast uses Friends.portrait for the menu, choice cards and both
+ * stages. Keep the pose list in Friends.posesFor in sync with the artists.
+ * A supplied art.idle intentionally overrides the entire native motion cycle.
+ * Do not add a thumbnail there. Re-run the full pose and stage checks after
+ * changing the art, especially at the extremes of a stride, flap or stroke.
+ * Older placeholder drawings and emoji are fallback tiers for unknown IDs.
  */
 
 window.NAF = window.NAF || {};

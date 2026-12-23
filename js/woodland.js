@@ -122,18 +122,21 @@ NAF.Woodland = (() => {
             }
             // Knuckles for the silverback, delicate toes for the small animals.
             const knuckle=ape&&!hind;
-            const span=knuckle?21:ape?24:primate?17:hind?15:12;
+            const span=knuckle?23:ape?27:primate?21:hind?16:13;
             c.save();c.translate(footX,footY);c.rotate(roll);
             const p=new Path2D();
             p.moveTo(-ankle,-paw);
-            p.bezierCurveTo(-span*.93,-paw*.94,-span-4,0,-span*.65,0);
+            if(knuckle){
+                p.bezierCurveTo(-span,-paw*1.02,-span-4,-2,-span*.84,0);
+            }else p.bezierCurveTo(-span*.93,-paw*.94,-span-4,0,-span*.65,0);
             p.lineTo(ankle*.63,0);
             p.quadraticCurveTo(ankle+3,0,ankle,-paw);
             p.quadraticCurveTo(ankle*.3,-paw*1.72,-ankle,-paw);
             paint(p,pad,2);
             for(let toe=0;toe<(primate?3:2);toe++){
-                const tx=-span*.48+toe*(knuckle?7:ape?6:4.5);
-                line('M'+tx+' -1.2 q-.5 '+(-paw*.21)+' 1.8 '+(-paw*.38),ink,1.5);
+                const tx=-span*(knuckle?.64:.46)+toe*(knuckle?7.5:ape?6:4.5);
+                line('M'+tx+' -1.2 q-.5 '+(-paw*.21)+' 1.8 '+(-paw*.4),ink,1.5);
+                if(knuckle&&!far)oval(tx+3,-7,2.35,1.4,'#e6c6d375');
             }
             c.restore();
         }
@@ -147,10 +150,11 @@ NAF.Woodland = (() => {
                 leg(far,false,far?85:99,169,far?69:94,17,13,12,color,paw);
             };
             turn(184,162,sway*.079,()=>{
-                // The tail tapers to a rounded point above the back.
-                path('M174 161 C235 162 248 101 224 72 C213 59 197 62 195 74 C194 81 203 88 209 82 Q215 78 217 82 Q213 96 199 92 C179 87 183 58 202 53 C246 42 258 121 226 155 Q207 177 179 179Z',
-                    shade(206,61,115,'#ffdbcb','#ffa2b0','#d2698c'),3);
-                line('M219 61 Q237 71 237 99','#fff7ea9e',2.8);
+                // Taper the bare tail behind the rump with a loose curl.
+                path('M175 155 C215 157 237 135 235 103 C232 68 198 85 211 96 Q214 99 211 101 C200 103 194 79 211 74 C244 63 251 104 241 133 Q230 168 181 170Z',
+                    shade(212,81,96,'#ffdbcb','#ffa2b0','#cc6c87'),2.6);
+                line('M227 80 Q239 85 239 104','#fff7eaab',2.4);
+                for(const [x,y] of [[221,140],[228,133],[232,126],[235,119]])line('M'+x+' '+y+' l6 3','#a64d6a80',1.3);
             });
             feet(true);
             const body=path('M61 158 C55 107 105 87 156 103 C189 110 212 144 196 175 C180 207 128 211 89 193 Q61 185 61 158Z',coat);
@@ -197,10 +201,12 @@ NAF.Woodland = (() => {
             clip(torso,()=>{
                 path('M69 124 Q106 135 107 160 Q110 172 150 178 L159 210 L53 196Z',cream,0);
                 line('M124 135 q18 -5 31 -1','#ffe3a282',3.3);
+                line('M119 142 l10 -3 M134 139 l7 1 M140 144 l5 1','#ffe2a278',1.8);
             });
             feet(false);
             turn(92,134,nod,()=>{
                 path('M43 91 Q29 65 37 43 L42 51 L47 33 Q60 46 70 83Z',fur);
+                path('M43 81 Q39 66 44 53 Q52 60 55 75Z','#8d3829',0);
                 const head=path('M17 131 C20 114 36 108 40 93 Q58 65 95 80 Q117 88 113 118 L122 125 L113 128 L118 137 Q98 157 76 157 Q26 157 17 131Z',
                     shade(59,87,74,'#ffc06c','#f58635','#b43d2d'));
                 clip(head,()=>{
@@ -228,24 +234,34 @@ NAF.Woodland = (() => {
                 shade(100,140,95,'#fffbea','#ffd595','#cc733d'));
             clip(belly,()=>line('M109 183 Q132 197 167 186','#fff0c0',5));
             legs(false);
-            const back=path('M51 125 L43 103 L55 105 L50 85 L63 89 L62 71 L76 77 L79 55 L93 62 L99 44 L112 54 L124 35 L133 49 L149 34 L156 49 L173 38 L176 56 L197 48 L194 68 L216 66 L210 82 L231 83 L222 99 L241 105 L231 119 L245 129 L231 140 L243 154 L226 158 L232 175 L211 174 L213 190 L196 183 L191 195 L174 183 L166 193 L153 180 L143 190 L130 174 L117 184 L105 167 L93 170Z',
-                shade(116,61,146,'#dc8444','#a54f2c','#622832'),3.4);
+            // Short, close-set quills follow a rounded back. Offset every
+            // other band to keep a fur texture when drawn at menu size.
+            const ridge=new Path2D();
+            ridge.moveTo(48,133);
+            for(let i=0;i<=34;i++){
+                const a=-1.30+i*.109;
+                const sx=Math.sin(a),sy=Math.cos(a),tip=i%2?9:1;
+                ridge.lineTo(140+sx*(90+tip)+sy*tip*.42,137-sy*(70+tip));
+            }
+            ridge.quadraticCurveTo(184,207,120,187);
+            ridge.lineTo(97,173);ridge.closePath();
+            const back=paint(ridge,shade(116,64,149,'#bc7843','#8d472e','#522c33'),3.1);
             clip(back,()=>{
                 // Overlapping dark roots, golden bands and pale spine tips.
-                for(let band=0;band<3;band++){
-                    for(let n=0;n<6+band;n++){
-                        const a=(n-(5+band)/2)*.297+.19;
-                        const r=52+band*22;
-                        const x=136+Math.sin(a)*r*1.15,y=159-Math.cos(a)*r;
-                        turn(x,y,a+.3,()=>{
+                for(let band=0;band<5;band++){
+                    for(let n=0;n<10+band;n++){
+                        const a=(n-(9+band)/2)*.216+.26+(band%2)*.09;
+                        const r=39+band*16;
+                        const x=135+Math.sin(a)*r,y=165-Math.cos(a)*r*.87;
+                        turn(x,y,a*.52+.59,()=>{
                             c.translate(x,y);
-                            path('M-9 8 L0 -15 L9 8 L0 3Z','#6c2f30b0',0);
-                            path('M-6 2 L0 -16 L4 -2 L0 -5Z',band===2?'#ffd889':'#f9b85f',0);
-                            path('M-3 -8 L0 -17 L1 -10Z',cream,0);
+                            path('M-5 6 L0 -13 L6 6 L0 3Z','#391f32a6',0);
+                            path('M-3 1 L0 -12 L2 -1 L0 -4Z',band%2?'#f6ad63':'#e69051',0);
+                            path('M-2 -6 L0 -12 L1 -6Z',cream,0);
                         });
                     }
                 }
-                line('M126 140 l8 -11 6 11 M155 160 l10 -14 5 11 M192 174 l12 -11 5 7','#f5a259',3.3);
+                line('M125 153 l6 -9 M145 170 l5 -10 M175 178 l9 -6 M210 170 l10 -4','#edac64',2.2);
             });
             turn(84,151,nod,()=>{
                 const face=path('M19 166 C49 163 39 111 76 104 Q99 98 113 126 L107 142 L119 150 L110 156 L120 165 Q110 188 85 190 C48 198 25 185 19 166Z',
@@ -341,45 +357,43 @@ NAF.Woodland = (() => {
 
         // Reptiles have a low, sprawling stance. Elbows swing backward
         // and knees forward as each wrist or ankle rolls off the ground.
+        // Reptiles push out to the sides. Bring the elbow back, knee
+        // forward and keep the toe bed horizontal throughout stance.
         function reptileLeg(far,hind,x,y,restX){
             const croc=id==='crocodile';
-            const {dx,up,roll}=stride(far,hind,croc?11:15);
-            const fx=restX+dx, fy=225-up*(croc?8:12);
-            const bend=(hind?-1:1)*(croc?13:20);
-            const kneeX=x+bend+dx*.3;
-            const kneeY=y+(fy-y)*.53-up*2;
-            const shoulder=croc?(hind?13:11):(hind?11:8);
-            const wrist=croc?7:5;
-            const skin=croc ? far?'#40734e':rootTone(y,12,'#8aba54','#477844',39) :
-                far?'#127866':rootTone(y,10,'#49cd8b','#168273',54);
+            const {dx,up,roll}=stride(far,hind,croc?8.8:11);
+            const fx=restX+dx, fy=225-up*(croc?6:8);
+            const bend=(hind?-1:1)*(croc?11:16);
+            const kneeX=x+bend+dx*.34;
+            const kneeY=y+(fy-y)*.53-up*3;
+            const shoulder=croc?(hind?11:9):(hind?10:7);
+            const wrist=croc?6.2:4.7;
+            const skin=croc ? far?'#366455':rootTone(y,11,'#8ebe58','#4f8546',29) :
+                far?'#106959':rootTone(y,10,'#55c685','#198076',47);
             const p=new Path2D();
             p.moveTo(x-shoulder,y);
-            p.bezierCurveTo(x-shoulder,y+7,kneeX-shoulder,kneeY-6,kneeX-shoulder,kneeY);
-            p.quadraticCurveTo(kneeX-shoulder,kneeY+6,fx-wrist,fy-6);
+            p.bezierCurveTo(x-shoulder,y+6,kneeX-shoulder,kneeY-6,kneeX-shoulder,kneeY);
+            p.quadraticCurveTo(kneeX-shoulder,kneeY+(hind?6:1),fx-wrist,fy-6);
             p.lineTo(fx+wrist,fy-5);
-            p.quadraticCurveTo(kneeX+shoulder,kneeY+6,kneeX+shoulder,kneeY);
-            p.bezierCurveTo(kneeX+shoulder,kneeY-6,x+shoulder,y+7,x+shoulder,y);
+            p.quadraticCurveTo(kneeX+shoulder,kneeY+(hind?1:6),kneeX+shoulder,kneeY);
+            p.bezierCurveTo(kneeX+shoulder,kneeY-6,x+shoulder,y+6,x+shoulder,y);
             p.bezierCurveTo(x+shoulder,y-shoulder*1.5,x-shoulder,y-shoulder*1.5,x-shoulder,y);
-            paint(p,skin,2.65,limbEdge(far,y,shoulder));
+            paint(p,skin,2.45,limbEdge(far,y,shoulder));
             if(!far){
-                oval(x-2,y-3,3,2.2,'#ffffb59c');
-                oval(x+2,y,1.6,1.5,'#ffffb59c');
-                line('M'+(kneeX-3)+' '+(kneeY-1)+' q3 4 7 0','#235a5380',1.9);
+                oval(x-2,y-3,3,2,'#ffffb58c');oval(x+2,y,1.5,1.2,'#ffffb58c');
+                line('M'+(kneeX-3)+' '+(kneeY-1)+' q3 4 7 0','#235a5385',1.7);
             }
-            c.save();c.translate(fx,fy);c.rotate(roll);
-            // Paint feet in their own space. The torso gradient fades at
-            // shoulder height and must not be sampled at a rotated toe.
-            const foot=far?skin:croc?'#54833e':'#188477';
+            c.save();c.translate(fx,fy);c.rotate(roll*.73);
+            const foot=far?skin:croc?'#56894b':'#188477';
             if(croc){
-                path('M-6 -10 Q-21 -8 -18 -2 Q-16 0 -12 0 L5 0 Q12 -1 7 -8 Q1 -12 -6 -10Z',foot,2);
-                line('M-13 -1 Q-14 -4 -11 -5 M-7 -1 Q-8 -4 -5 -5 M-1 -1 L0 -5',ink,1.6);
+                path('M-5 -9 Q-16 -8 -16 -3 Q-16 0 -11 0 L5 0 Q10 -1 6 -7 Q0 -11 -5 -9Z',foot,2);
+                line('M-11 -1 Q-12 -4 -9 -5 M-5 -1 Q-6 -4 -3 -5 M0 -1 L1 -4',ink,1.45);
             }else{
-                // Wide rounded toe pads are the gecko's signature.
                 const pad=far?'#448762':'#b4e957';
-                for(const tx of [-14,-6,3,11]){
-                    line('M0 -9 L'+tx+' -3',ink,6);
-                    line('M0 -9 L'+tx+' -3',foot,3);
-                    oval(tx,-3,3.5,3,pad,2);
+                for(const tx of [-13,-6,1,8,15]){
+                    line('M0 -9 L'+tx+' -3',ink,5.2);
+                    line('M0 -9 L'+tx+' -3',foot,2.6);
+                    oval(tx,-3,2.75,2.55,pad,1.7);
                 }
                 oval(0,-8,5,3.2,foot);
             }
@@ -387,65 +401,78 @@ NAF.Woodland = (() => {
         }
 
         function crocodile(){
-            const hide=shade(126,128,87,'#bada65','#7fad4e','#3d7440');
+            // A low walk with a long, grounded, tapering tail. The tail
+            // follows the hip with a partial-cycle delay instead of lifting.
+            const bob=walking?Math.sin(frame*Math.PI*.5)*1.25:0;
+            const sweep=walking?Math.sin((frame-1)*Math.PI/4)*4:0;
             const feet=far=>{
-                reptileLeg(far,true,far?153:188,176,far?160:199);
-                reptileLeg(far,false,far?94:111,173,far?78:103);
+                reptileLeg(far,true,far?129:145,192+bob,far?130:158);
+                reptileLeg(far,false,far?60:78,194+bob,far?54:77);
             };
-            turn(181,161,sway*.067,()=>{
-                // A broad, tapering tail with short armored ridges.
-                path('M218 156 L235 151 L227 143 L241 131 L232 125 L240 111 L227 110 L231 91 L220 93 L219 78 L205 83 L200 69 L192 76 L182 66 L177 75 Q236 102 218 156Z',
-                    '#3b7f45',2.8);
-                const tail=path('M153 142 C199 144 225 112 186 88 C172 80 151 75 147 67 C141 53 210 65 227 102 C244 143 220 179 182 188Z',
-                    shade(180,83,104,'#b7dc70','#79ad4b','#397248'));
-                clip(tail,()=>{
-                    path('M154 69 Q223 95 211 126 Q206 148 176 154 L159 140 Q226 110 154 69Z','#ddea87',0);
-                    line('M196 77 l-2 9 M217 92 l-9 6 M228 115 l-11 2 M226 135 l-11 -6 M218 151 l-10 -8','#37683d',4);
-                });
-            });
             feet(true);
-            path('M88 133 L108 116 L116 123 L131 109 L140 121 L159 112 L163 125 L183 121 L185 134 L201 132 L199 156Z','#528943',2.8);
-            const body=path('M74 165 C86 112 128 105 183 130 Q202 139 210 156 Q210 193 170 198 Q90 214 74 165Z',hide);
-            clip(body,()=>{
-                path('M73 159 C108 183 173 185 206 166 L193 202 L65 213Z','#fbe897',0);
-                line('M102 175 L97 197 M119 179 L117 199 M137 181 L137 202 M155 180 L158 201 M174 178 L179 201','#b78e4d',2.2);
-                for(let i=0;i<5;i++){
-                    const x=113+i*17, y=133+Math.pow(i-1,2)*1.2;
-                    path('M'+x+' '+y+' l7 -6 7 8 -8 4Z','#3c724a',0);
-                    line('M'+x+' '+y+' l7 -6 7 8','#d5e98e',2.3);
-                    oval(x+5,y+15,5,3.4,'#739445');
-                    oval(x+13,y+20,2.5,2,'#dbef7f');
+            c.save();c.translate(0,bob);
+            const hide=shade(101,151,78,'#c4de6d','#83b457','#397458');
+            // The taper runs from the pelvis to the tip without a seam.
+            // Low paired scutes follow the spine and merge along the tail.
+            const crown=path('M48 162 Q65 146 77 150 L83 145 L89 148 L96 144 L102 148 L109 144 L116 149 L123 146 L128 151 L136 149 L143 155 L151 154 L158 160 C185 171 193 192 221 '+(194+sweep)+' Q236 '+(196+sweep)+' 245 '+(192+sweep)+' Q254 '+(190+sweep)+' 247 '+(199+sweep)+' C222 '+(222+sweep)+' 178 202 154 201 C138 200 131 218 84 212 Q47 204 48 162Z',hide,2.8);
+            clip(crown,()=>{
+                path('M48 186 C98 222 122 192 154 193 Q221 219 254 194 L259 230 H48Z','#f4df8e',0);
+                line('M80 201 l-3 11 M91 203 l-1 12 M102 204 l1 11 M113 202 l4 12 M124 200 l5 12 M135 197 l5 11','#bf8d4e',1.5);
+                for(let n=0;n<10;n++){
+                    const x=71+n*11.65,y=155+Math.max(0,n-3)**2*.64;
+                    path('M'+x+' '+y+' l5 -4 6 5 -6 4Z','#4a8047',0);
+                    line('M'+x+' '+(y-1)+' l5 -4 5 3','#e5ee8a',1.6);
                 }
+                for(const [x,y,s] of [[82,169,4],[90,180,3],[98,168,4],[107,173,3],[118,166,4],[131,172,2.5],[109,189,2],[149,179,3],[165,184,2]]){
+                    oval(x,y,s*1.24,s,'#326e4bb0');
+                    oval(x-1.5,y-s-2,1.8,1.3,'#efffa380');
+                }
+                line('M171 165 l-7 18 M184 171 l-8 20 M195 178 l-7 16 M206 186 l-6 12 M217 189 l-4 12 M228 190 l-1 11','#39714bcb',4.7);
             });
+            paint(crown,null,2.8);
+            c.restore();
             feet(false);
-            turn(98,152,nod*.63,()=>{
-                oval(76,124,14,16,'#629140',2.7);
-                const head=path('M13 151 Q14 131 29 133 Q35 133 38 139 L71 134 C76 108 86 99 99 105 C112 111 118 127 115 144 Q116 169 88 175 Q51 182 22 171 Q10 166 13 151Z',
-                    shade(68,114,78,'#d8ed7e','#9cca53','#5f9139'),3.3);
+            c.save();c.translate(1,44);c.scale(.735,.79);
+            turn(87,167,nod*.55,()=>{
+                c.save();c.translate(0,bob);
+                // Both halves of the jaw share the same pivot. Teeth and
+                // tongue are clipped to the opening, never below the chin.
+                const open=call?17:happy?9:0;
+                path('M11 169 Q51 177 93 163 Q90 191 61 '+(192+open)+' Q14 '+(198+open)+' 11 169Z',
+                    shade(44,173,43,'#fffdcd','#ffed9c','#ce9958'),2.8);
+                if(open){
+                    const inside=path('M13 168 Q52 176 91 162 C84 182 41 '+(187+open)+' 16 '+(175+open*.68)+'Z','#853946',2.5);
+                    clip(inside,()=>{
+                        oval(47,184+open*.58,28,6,'#fc9295',0,-.17);
+                    });
+                }
+                const head=path('M14 174 Q5 174 8 159 Q10 148 27 154 Q45 155 56 145 C58 119 87 116 94 140 Q106 143 107 160 Q108 177 87 179 L86 166 C66 177 35 179 14 174Z',
+                    shade(57,136,66,'#d9ed80','#93c657','#51934b'),2.9);
                 clip(head,()=>{
-                    path('M8 152 C27 162 73 160 96 148 L116 171 Q49 203 10 168Z','#fff0ab',0);
-                    line('M20 158 C41 164 73 163 94 150',ink,2.7);
-                    if(call||happy){
-                        const jaw=path('M18 154 Q54 155 95 149 Q84 169 43 170 Q22 170 18 154Z','#8a3944',2.5);
-                        clip(jaw,()=>oval(58,170,31,8,'#f88682'));
-                    }
-                    line('M41 144 Q47 143 58 142','#edf491',2.8);
+                    path('M5 164 Q25 173 54 168 Q85 165 105 156 L117 185 H5Z','#77a64163',0);
+                    line('M30 158 Q46 158 54 153 M64 135 Q73 124 84 131','#f4f7a5',2.6);
+                    for(const [x,y] of [[38,164],[44,167],[49,162],[55,164],[96,148]])oval(x,y,1.6,1.4,'#58834c');
                 });
-                eye(91,125,9.6);
-                cheek(99,142,8);
-                oval(22,144,3,4,ink,0,.4);
-                oval(34,144,2.3,3.1,ink,0,-.25);
-                line('M84 111 Q92 106 100 113','#f2ef97',2.5);
-                for(const [x,y] of [[68,144],[73,138],[61,149]])oval(x,y,2.5,1.8,'#598d44');
+                eye(75,146,10);
+                cheek(91,158,7);
+                oval(17,159,3.2,2.3,ink,0,-.34);
+                line('M81 164 Q86 161 90 167',ink,2.1);
+                if(!open){
+                    path('M25 176 L31 176 Q29 186 25 176Z M61 175 L66 174 Q65 183 61 175Z',cream,1.35);
+                    path('M44 177 L47 171 L50 177Z',cream,1.3);
+                }else path('M22 175 L28 176 L25 181Z M39 176 L46 176 L43 182Z M58 175 L65 174 L62 180Z M74 171 L80 169 L78 175Z',cream,1.1);
+                c.restore();
             });
+            c.restore();
         }
-
         function lizard(){
             const skin=shade(114,114,105,'#97eb81','#40c78a','#147e72');
             const legs=far=>{
-                reptileLeg(far,true,far?144:166,163,far?151:184);
-                reptileLeg(far,false,far?77:89,150,far?58:81);
+                reptileLeg(far,true,far?142:165,184,far?146:182);
+                reptileLeg(far,false,far?72:89,172,far?55:82);
             };
+            legs(true);
+            c.save();c.translate(0,22);
             // The narrow, banded tail sweeps from the hip to a fine tip.
             turn(165,155,sway*.069,()=>{
                 const tail=path('M147 148 C177 148 207 157 217 126 C227 95 179 87 174 61 C171 38 201 22 221 39 Q228 48 219 47 C197 39 183 56 199 68 C226 89 248 97 238 138 Q222 191 159 177Z',
@@ -457,7 +484,6 @@ NAF.Woodland = (() => {
                     line('M207 80 Q225 96 230 112','#edffb2a3',2.9);
                 });
             });
-            legs(true);
             const torso=path('M53 116 L88 85 Q98 122 152 128 Q181 131 193 155 Q192 179 161 184 C119 195 87 179 67 156 Q54 143 53 116Z',skin);
             clip(torso,()=>{
                 path('M53 107 Q90 159 121 164 Q139 173 168 171 L154 201 Q42 181 53 107Z','#fff4a6',0);
@@ -467,7 +493,9 @@ NAF.Woodland = (() => {
                 }
                 line('M96 159 l4 3 M106 164 l4 3 M117 169 l4 2','#ca9855',2.3);
             });
+            c.restore();
             legs(false);
+            c.save();c.translate(0,22);
             turn(82,114,nod,()=>{
                 const head=path('M14 100 Q19 84 40 75 Q62 47 89 72 C116 89 105 118 84 129 Q55 142 27 124 Q9 116 14 100Z',
                     shade(55,83,59,'#bcf581','#61d885','#1c9e75'),3.4);
@@ -492,6 +520,7 @@ NAF.Woodland = (() => {
                     clip(jaw,()=>oval(36,121,10,5,'#ff8294'));
                 }else line(happy?'M19 107 Q41 125 61 109':'M19 108 Q36 121 57 110',ink,2.5);
             });
+            c.restore();
         }
 
         // Angles and distances only. The stage moves the root through its
@@ -526,11 +555,12 @@ NAF.Woodland = (() => {
                 });
             }
             c.save();c.translate(heelX,heelY);c.rotate(angle);
-            const length=roo?69:40;
+            const length=roo?64:40;
             const p=new Path2D();
             p.moveTo(6,-6);
-            p.quadraticCurveTo(-1,-10,-length+12,-9);
-            p.bezierCurveTo(-length-4,-10,-length-5,8,-length+5,8);
+            if(roo)p.bezierCurveTo(-4,-18,-13,-4,-length+12,-6);
+            else p.quadraticCurveTo(-1,-9,-length+12,-9);
+            p.bezierCurveTo(-length-4,-7,-length-5,8,-length+5,8);
             p.lineTo(3,8);
             p.quadraticCurveTo(12,7,6,-6);
             paint(p,far?fur:roo?'#ad552f':'#c7b6df',2);
@@ -565,7 +595,9 @@ NAF.Woodland = (() => {
                     shade(220,126,31,'#ffffff','#fff6e8','#d5c8e1'));
                 line('M211 121 q5 -5 11 -1','#fff',3);
             });
-            const torso=path('M64 140 C94 96 126 117 150 112 C195 100 226 155 189 183 Q155 209 102 189 Q71 180 64 140Z',coat);
+            // The rounded rump flattens into a long back during the leap.
+            const arch=hop(0,-3,4,12,15,10,5,0,-3);
+            const torso=path('M64 140 C94 '+(96+arch)+' 126 '+(104+arch)+' 150 '+(101+arch)+' C195 '+(93+arch)+' 226 155 189 183 Q155 '+(209-arch)+' 102 189 Q71 180 64 140Z',coat);
             clip(torso,()=>path('M66 147 C101 137 90 174 172 181 Q153 211 96 197Z',cream,0));
             hindPaw(false,false);
             paw(false);
@@ -596,7 +628,7 @@ NAF.Woodland = (() => {
             const fur=shade(94,95,95,'#ffce80','#e89549','#ab4d30');
             // The tail counterbalances the paired hind legs, never bearing
             // weight in mid-air. The short forearms fold close to the chest.
-            turn(157,147,hop(0,.12,-.01,-.24,-.44,-.48,-.34,-.09,.07),()=>{
+            turn(157,147,hop(.30,.32,.14,-.12,-.35,-.38,-.23,.07,.31),()=>{
                 const tail=path('M143 128 Q166 122 182 145 Q204 176 233 181 Q242 184 230 189 C210 200 153 177 136 157Z',
                     shade(170,131,67,'#fcb865','#d78242','#92402e'));
                 clip(tail,()=>{

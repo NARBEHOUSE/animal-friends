@@ -91,6 +91,8 @@ NAF.Game = (function () {
 
     // --- stamps -----------------------------------------------------------------
 
+    const ROW_SIZE = 5;
+
     /**
      * The stamp/board bookkeeping only - the reveal sequence speaks and
      * captions the naming line and the fact itself (it needs the words up
@@ -107,7 +109,7 @@ NAF.Game = (function () {
 
         const filled = S().progress().stamps.length;
 
-        if (filled >= 5) {
+        if (filled >= ROW_SIZE) {
             setTimeout(function () {
                 if (NAF.Zones.current() !== habitat) return;
                 if (S().get('celebrateRow')) {
@@ -191,6 +193,24 @@ NAF.Game = (function () {
         NAF.Voice.speak(line, { interrupt: false });
     }
 
+    // Only automatic door reveals draw from this history. Keep the previous
+    // four per habitat across row clears and visits, and respect stamps earned
+    // in other modes. With a smaller pool, use every available friend first.
+    function nextDoorAnimal() {
+        const board = S().progress();
+        const pool = NAF.Animals.pool();
+        const unstamped = pool.filter(a => !board.stamps.includes(a.id));
+        const recent = board.recentDoors || [];
+        let choices = unstamped.length ? unstamped : pool;
+        for (const id of recent) {
+            if (choices.length === 1) break;
+            choices = choices.filter(a => a.id !== id);
+        }
+        const animal = choices[Math.floor(Math.random() * choices.length)];
+        board.recentDoors = [animal.id, ...recent].slice(0, ROW_SIZE - 1);
+        return animal;
+    }
+
     /**
      * Open the Barn. Selecting is refused while the reveal is still playing -
      * see isBusy - so each press gets to play out in full before another can
@@ -198,7 +218,7 @@ NAF.Game = (function () {
      */
     function pressBarn() {
         NAF.Reveal.cancel();
-        NAF.Reveal.play(NAF.Animals.randomFromPool(), { onNamed: awardStamp });
+        NAF.Reveal.play(nextDoorAnimal(), { onNamed: awardStamp });
     }
 
     function pickAnimal(animal) {

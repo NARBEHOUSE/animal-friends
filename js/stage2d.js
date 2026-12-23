@@ -13,6 +13,51 @@
 
 window.NAF = window.NAF || {};
 
+// Both renderers load this before mounting. Measure one eight-pose cycle
+// in the artists' 256-unit square, independent of screen size and zoom.
+NAF.Footsteps = (() => {
+    'use strict';
+    // Pasture and Woodland plant for half a cycle: 4 * paw reach.
+    // Savanna uses actual rearward travel / fraction of the cycle planted.
+    const length = {
+        horse:72, zebra:72, pig:48,
+        mouse:70, squirrel:72, hedgehog:44, monkey:92, gorilla:84,
+        crocodile:35.2, lizard:44, snake:88,
+        elephant:42/.675, rhino:40/.66, hippo:34/.655, giraffe:43/.70, camel:38/.66
+    };
+    const birdReach = {duck:21, rooster:25, turkey:25, peacock:23, flamingo:30};
+    // Signed distance from the resting point is negative on approach and
+    // positive on departure. Use the same standing phase at both boundaries.
+    function walk(id, offset, portraitWidth) {
+        const units = 256 * offset / portraitWidth;
+        const reach = birdReach[id];
+        if (reach) {
+            // Each bird's planted ankle traces a cosine. Invert that curve to
+            // follow the floor at constant speed. Friends draws birds at .945.
+            const half = units / (2 * reach * .945) + (1 + Math.SQRT1_2)/2;
+            const step = Math.floor(half);
+            const pose = 4 * Math.acos(1 - 2*(half-step)) / Math.PI;
+            return (step*4 + Math.round(pose)) & 7;
+        }
+        return Math.round(3 + units * 8 / (length[id] || 64)) & 7;
+    }
+
+    // The first and last poses are planted. Advance horizontally and in
+    // depth only between push-off and touchdown, with the tuck at the apex.
+    function hop(progress, leaving) {
+        const count = leaving ? 4 : 2;
+        const index = Math.min(count-1, Math.floor(progress*count));
+        const phase = progress*count-index;
+        const flight = Math.min(1,Math.max(0,(phase*8-1)/6));
+        return {
+            stride: Math.min(7, Math.floor(phase*8)),
+            distance: (index+flight)/count,
+            lift: 4*flight*(1-flight)
+        };
+    }
+    return {walk, hop};
+})();
+
 NAF.Stage2D = (function () {
     'use strict';
 
@@ -27,8 +72,10 @@ NAF.Stage2D = (function () {
     let sideView = false;
     let frameId = 0, travelStart = 0, travelMs = 1;
     let edgeDistance = 0, edgeFraction = 0;
+    let profileWidth = 1, barnWidth = 0;
     const flashes = new Map();
     let animalOut = false;
+    let gateTimer = 0;
     let zone = NAF.Zones.byId('barn');
 
     /** Doubles every animal's on-screen size once revealed, for low vision -
@@ -75,6 +122,9 @@ NAF.Stage2D = (function () {
         if (root && root.parentNode) root.parentNode.removeChild(root);
         root = null;
         el = {};
+        poseSrc = {};
+        animal = null;
+        sideView = false;
     }
 
     function setPreset(p) {
@@ -152,7 +202,9 @@ NAF.Stage2D = (function () {
         if (sideView && animalOut) crossDoor(1);
     }
 
-    /** Resolve the best available art for each pose into an <img> src. */
+    // Draw native frames directly. Encoding 11 PNGs and then decoding
+    // them back into the same <img> can stall a reveal on slower devices.
+    // Keep the URL path available for separately supplied artwork.
     function setAnimal(a) {
         animal = a;
         poseSrc = {};
@@ -163,20 +215,31 @@ NAF.Stage2D = (function () {
         sideView = Boolean(drawn && zone.doors !== 'swim' && NAF.Friends.sideView?.(a.id));
         root.dataset.sideView = sideView ? 'yes' : 'no';
         root.dataset.gait = gait;
-        const poses = ['idle', 'call', 'happy'];
-        if (sideView) {
-            for (let i=0; i<8; i++) poses.push('stride'+i);
-        } else if (drawn && NAF.Friends.flaps(a.id)) {
-            for (let i=0; i<8; i++) poses.push('wing'+i);
-        } else if (drawn) poses.push('stepLeft','stepRight');
+        const poses = NAF.Friends?.posesFor(a.id,drawn) || ['idle','call','happy'];
+        const useCanvas = drawn && !poses.some(key=>a.art?.[key]);
+        const perched=useCanvas && a.id==='sloth';
+        root.dataset.branch = perched ? 'yes' : 'no';
+        if ((el.animal.tagName==='CANVAS')!==useCanvas){
+            const next=document.createElement(useCanvas?'canvas':'img');
+            next.className='s2d-animal';
+            if(useCanvas){next.width=next.height=512;next.setAttribute('aria-hidden','true');}
+            else next.alt='';
+            el.animal.replaceWith(next);
+            el.animal=next;
+        }
+        if(useCanvas) el.animal.width=perched?768:512;
+        delete el.animal.dataset.pose;
         poses.forEach(function (key) {
-            const art = NAF.Animals.artFor(a, key);
-            poseSrc[key] = (art.kind === 'url') ? art.src : art.src.toDataURL('image/png');
-            if (drawn && !key.startsWith('step') && !key.startsWith('stride')) {
+            const art = perched ? {src:NAF.Friends.perch(key)} : NAF.Animals.artFor(a, key);
+            poseSrc[key] = useCanvas || art.kind === 'url' ? art.src : art.src.toDataURL('image/png');
+            if (drawn && ['idle','call','happy'].includes(key)) {
                 const ground = NAF.Friends.ground?.(a.id,key);
                 if (Number.isFinite(ground)) padding[key] = (1-ground)*100;
             }
         });
+        if(useCanvas && NAF.Friends.onReef(a.id)){
+            NAF.Friends.kelpFrames(poseSrc.idle,(key,canvas)=>{poseSrc[key]=canvas;});
+        }
         if (el.animalWrap) {
             // Keep wings and fins comfortably inside the play band.
             const limit = gait === 'fly' ? 1.85 : 2.45;
@@ -199,7 +262,14 @@ NAF.Stage2D = (function () {
     function showPose(key) {
         if (!el.animal || !animal) return;
         const src = poseSrc[key] || poseSrc.idle;
-        if (src && el.animal.getAttribute('src') !== src) el.animal.setAttribute('src', src);
+        if (!src || el.animal.dataset.pose===key) return;
+        if(typeof src==='string')el.animal.src=src;
+        else{
+            const ctx=el.animal.getContext('2d');
+            ctx.clearRect(0,0,el.animal.width,el.animal.height);
+            ctx.drawImage(src,0,0,el.animal.width,el.animal.height);
+        }
+        el.animal.dataset.pose=key;
     }
 
     // --- the beats --------------------------------------------------------------
@@ -243,6 +313,7 @@ NAF.Stage2D = (function () {
 
     function openDoors(ms) {
         if (!root) return;
+        if(poseSrc.swing0)bringOut(ms);
         root.style.setProperty('--door-ms', ms + 'ms');
         root.classList.add('s2d-open');
     }
@@ -251,6 +322,10 @@ NAF.Stage2D = (function () {
         if (!root) return;
         root.style.setProperty('--door-ms', ms + 'ms');
         root.classList.remove('s2d-open');
+        if(poseSrc.swing0){
+            clearTimeout(gateTimer);
+            gateTimer=setTimeout(hideAnimal,ms);
+        }
     }
 
     // Measure the full playfield, including on wide screens. The same clock
@@ -283,6 +358,7 @@ NAF.Stage2D = (function () {
         animalOut = false;
         root.style.setProperty('--out-ms', ms + 'ms');
         setPose('idle');
+        if (poseSrc.swing0) return; // The gates close in front of the branch.
         if (motion === 'still' || ms <= 0) return hideAnimal();
         // Keep the full-sized animal in front of the closing doors until it
         // has left the entire scene. Never reverse the entry animation.
@@ -291,7 +367,7 @@ NAF.Stage2D = (function () {
     }
 
     function pop() {
-        if (!sideView && motion === 'lively') flash(el.animalWrap, 's2d-pop', 420);
+        if (!sideView && !poseSrc.swing0 && !poseSrc.kelp0 && motion === 'lively') flash(el.animalWrap, 's2d-pop', 420);
     }
 
     function bloom() {
@@ -311,6 +387,7 @@ NAF.Stage2D = (function () {
     }
 
     function hideAnimal() {
+        clearTimeout(gateTimer);
         stopMovement();
         root.classList.remove('s2d-out');
         // Commit the hidden state while transitions on the wrap are disabled.
@@ -320,9 +397,14 @@ NAF.Stage2D = (function () {
 
     function move(ms) {
         stopMovement();
-        if (sideView) crossDoor(motion === 'still' ? 1 : 0);
+        if (sideView) {
+            measureProfile();
+            crossDoor(motion === 'still' ? 1 : 0);
+        }
         if (motion === 'still') return;
-        if (!animalOut || zone.doors === 'swim') {
+        if (poseSrc.kelp0) {
+            if(animalOut) showPose('kelp0');
+        } else if (!animalOut || zone.doors === 'swim') {
             measureEdge();
             slide(animalOut ? 1 : 0);
         }
@@ -341,18 +423,11 @@ NAF.Stage2D = (function () {
         showPose(pose);
     }
 
-    // One eight-frame cycle per hop. Keep the first and last frames planted
-    // and the folded hind legs (frames 3 and 4) at the top of the arc.
-    function hopAt(progress) {
-        const count = animalOut ? 2 : 4;
-        const index = Math.min(count-1, Math.floor(progress*count));
-        const phase = progress*count-index;
-        const flight = Math.min(1,Math.max(0,(phase*8-1)/6));
-        return {
-            stride: Math.min(7, Math.floor(phase*8)),
-            distance: (index+flight)/count,
-            lift: 4*flight*(1-flight)
-        };
+    // Read layout only when movement starts or the viewport changes. CSS
+    // positions are percentages of the barn, not the viewport or portrait.
+    function measureProfile() {
+        barnWidth = el.barn.getBoundingClientRect().width;
+        profileWidth = el.animalWrap.getBoundingClientRect().width || 1;
     }
 
     // A small diagonal approach across the original doorway. Only the body
@@ -364,7 +439,7 @@ NAF.Stage2D = (function () {
         const distance = (right ? 10 : 18) * (motion === 'gentle' ? .55 : 1);
         const drop = motion === 'gentle' ? 3 : 7;
         const p = animalOut ? progress + .45*progress*(1-progress)*(2*progress-1) : progress;
-        const hop = gait === 'hop' ? hopAt(progress) : null;
+        const hop = gait === 'hop' ? NAF.Footsteps.hop(progress,!animalOut) : null;
         const travel = hop ? hop.distance : p;
         const remaining = animalOut ? 1-travel : 0;
         const x = mark + distance*remaining;
@@ -378,8 +453,8 @@ NAF.Stage2D = (function () {
         el.animalWrap.style.setProperty('--cross-floor', bottom.toFixed(3)+'%');
         if (!animalOut) slide(travel);
         if (pose === 'idle') {
-            // One and a half walk cycles across the entrance, four to the edge.
-            const step = hop ? hop.stride : Math.floor(p*(animalOut?12:32))%8;
+            const offset = animalOut ? -barnWidth*distance*remaining/100 : -edgeDistance*travel;
+            const step = hop ? hop.stride : NAF.Footsteps.walk(animal.id,offset,profileWidth);
             showPose(progress < 1 ? 'stride'+step : 'idle');
         }
     }
@@ -387,8 +462,21 @@ NAF.Stage2D = (function () {
     function stride(now) {
         const elapsed = Math.max(0, now-travelStart);
         const progress = Math.min(1,elapsed/travelMs);
-        if (!animalOut && progress === 1) return hideAnimal();
+        if (!animalOut && progress === 1 && !poseSrc.swing0) return hideAnimal();
         const amp = motion === 'gentle' ? .4 : 1;
+        if(poseSrc.kelp0){
+            const p=animalOut?progress:1-progress;
+            el.animalWrap.style.setProperty('--contact',p);
+            if(p<1) showPose(NAF.Friends.kelpFrame(p));
+            else if(pose==='idle') showPose(NAF.Friends.waterFrame(animal.id,elapsed/1000,motion==='gentle'));
+            frameId=requestAnimationFrame(stride);
+            return;
+        }
+        if(poseSrc.swing0){
+            if(pose==='idle')showPose('swing'+(Math.floor(elapsed/1000*(motion==='gentle'?1.6:2.8))%8));
+            frameId=requestAnimationFrame(stride);
+            return;
+        }
         if (sideView) {
             crossDoor(progress);
             if (progress < 1) frameId = requestAnimationFrame(stride);
@@ -399,7 +487,7 @@ NAF.Stage2D = (function () {
         const walking = progress < 1;
         const t = elapsed/1000, arc = Math.PI * progress;
         const rhythm = Math.sin(arc * (animalOut ? 4 : 8));
-        const hop = gait === 'hop' && walking ? hopAt(progress) : null;
+        const hop = gait === 'hop' && walking ? NAF.Footsteps.hop(progress,!animalOut) : null;
         if (!animalOut) slide(hop ? hop.distance : progress);
         else if (zone.doors === 'swim' && edgeFraction) slide((1-progress)**2*(1+progress));
         let x = 0, y = 0, lean = 0, stretch = 1;
@@ -422,14 +510,15 @@ NAF.Stage2D = (function () {
             if (gait === 'hop') el.animalWrap.style.removeProperty('--contact');
             stretch += .009*Math.sin((elapsed-travelMs)/490);
         }
-        if (pose === 'idle' && poseSrc.wing0) {
+        if (pose === 'idle' && poseSrc.swim0 && (water || walking)) {
+            showPose(NAF.Friends.waterFrame(animal.id,t,motion==='gentle'));
+        } else if (pose === 'idle' && poseSrc.wing0) {
             showPose('wing'+Math.floor(t*(motion==='gentle'?7:12))%8);
         } else if (pose === 'idle' && poseSrc.stepLeft) {
             const beat = air ? Math.sin(t*14) : water ? Math.sin(t*8) : rhythm;
             const step = (walking || air || water) && Math.abs(beat)>.35;
             showPose(step ? (beat>0?'stepLeft':'stepRight') : 'idle');
         }
-        if (animal?.id === 'sloth') { x = y = lean = 0; stretch = 1; }
         el.animal.style.transform = 'translate('+(x*amp).toFixed(2)+'%, '+(y*amp).toFixed(2)+'%) '+
             'rotate('+(lean*amp).toFixed(2)+'deg) scaleY('+(1+(stretch-1)*amp).toFixed(4)+')';
         frameId = requestAnimationFrame(stride);
@@ -459,6 +548,7 @@ NAF.Stage2D = (function () {
     function resize() {
         if (!root) return;
         paintReef();
+        if (sideView) measureProfile();
         if (!edgeDistance) return;
         measureEdge();
         slide(edgeFraction);
