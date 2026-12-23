@@ -74,7 +74,7 @@ NAF.Stage3D = (function () {
     let animal = null;
     let poseTex = {};
     let bobPhase = 0, outlineSize = 1;
-    let sideView = false;
+    let sideView = false, throughDoor = false;
     let gait = 'walk', expression = 'idle', footline = {};
 
     const nodes = {};                 // named meshes/groups
@@ -595,6 +595,7 @@ NAF.Stage3D = (function () {
             dot: tex(dotCanvas()),
             door: tex(doorCanvas())
         };
+        if (z.id === 'barn') t.dressing.wrapS = THREE.RepeatWrapping;
         zone = wasZone; theme = wasTheme;
         zoneTex[z.id] = t;
         return t;
@@ -610,8 +611,8 @@ NAF.Stage3D = (function () {
     /**
      * Move the whole stage to another zone.
      *
-     * Nothing is added or removed: every plane keeps its size, its position and
-     * its place in the draw order, and only its pixels and the door rig change.
+     * The building keeps its size, position and place in the draw order.
+     * Background layers can extend sideways to cover a wider viewport.
      * That is what keeps the camera framing solve valid across a zone change -
      * the silhouettes differ, but they are drawn inside the same envelope, which
      * is the only thing the solve fits.
@@ -677,8 +678,24 @@ NAF.Stage3D = (function () {
     // --- presets ----------------------------------------------------------------
 
     let reefTexture = null, reefKey = '', reefBand = BARN_TOP;
-    function frameReef() {
-        if (!renderer || zone.doors !== 'swim' || preset === 'contrast') return;
+    function frameBackdrop() {
+        if (!renderer) return;
+        // The choice cards can push the camera back, especially inside the Hub
+        // where the Back bar takes up part of the height. Fit each Farm layer
+        // at its own depth with a little extra for the camera's idle drift.
+        const farm = zone.id === 'barn';
+        const widthPerDepth = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov)/2) * camera.aspect;
+        for (const layer of [nodes.sky, nodes.hills, nodes.dressing]) {
+            const width = (CAM_Z_REST - layer.position.z) * widthPerDepth * 1.04;
+            layer.scale.x = farm ? Math.max(1, width / layer.geometry.parameters.width) : 1;
+        }
+        if (farm) {
+            // Add more posts at both edges without stretching the pickets.
+            const fence = nodes.dressing.material.map;
+            fence.repeat.x = nodes.dressing.scale.x;
+            fence.offset.x = (1 - fence.repeat.x) / 2;
+        }
+        if (zone.doors !== 'swim' || preset === 'contrast') return;
         const canvas = renderer.domElement;
         const w = canvas.width, h = canvas.height;
         if (!w || !h) return;
@@ -745,8 +762,8 @@ NAF.Stage3D = (function () {
                 nodes.hills,nodes.clouds,nodes.grass,nodes.dressing,nodes.sky,dust,...nodes.beds]) {
                 if (part) part.visible = false;
             }
-            frameReef();
         }
+        frameBackdrop();
         nodes.doorPanels.forEach(function (m) {
             m.material.map = contrast ? nodes.plainDoorTex : nodes.doorTex;
             m.material.needsUpdate = true;
@@ -794,6 +811,7 @@ NAF.Stage3D = (function () {
         gait = builtIn ? NAF.Friends.motion(a.id) : zone.doors === 'swim' ? 'swim' : 'walk';
         const poses = NAF.Friends?.posesFor(a.id,builtIn) || ['idle','call','happy'];
         sideView = builtIn && NAF.Friends.sideView(a.id) && zone.doors !== 'swim';
+        throughDoor = builtIn && zone.doors !== 'swim' && NAF.Friends.returnsThroughDoor(a);
         for (const pose of poses) {
             poseTex[pose] = builtIn && a.id==='sloth' ? tex(NAF.Friends.perch(pose)) : textureFor(NAF.Animals.artFor(a,pose));
             footline[pose] = builtIn ? (['idle','call','happy'].includes(pose) ?
@@ -913,7 +931,8 @@ NAF.Stage3D = (function () {
         const water = zone.doors === 'swim';
         const airborne = gait === 'fly', swimming = gait === 'swim';
         const progress = leaving ? 1-p : p;
-        const jump = sideView && gait === 'hop' ? NAF.Footsteps.hop(progress,leaving) : null;
+        const path = throughDoor ? NAF.Footsteps.doorway(progress,leaving,gait,motion) : null;
+        const jump = path ? path.jump : sideView && gait === 'hop' ? NAF.Footsteps.hop(progress,leaving) : null;
         const travel = jump ? jump.distance : progress;
         // The non-profile idle animation has its own rhythm. Walking poses
         // below follow the measured position, including exit acceleration.
@@ -937,8 +956,10 @@ NAF.Stage3D = (function () {
         // Size visitors against open water, independent of the old doorway.
         // Large species stay a little larger, with a floor for small animals.
         const swimSize = Math.min(reefBand * (.81 + .12 * (animal.scale || 1)), halfWidth * 1.55);
+        const profileSize = 1.57 + Math.min(.18, .48 * (size/2 - 1));
         const scale = water ? swimSize / 3.6 :
-            onBranch ? 1.36 : sideView ? 1.57 + Math.min(.18, .48 * (size/2 - 1)) :
+            path ? (sideView ? profileSize : size) * (.64 + .36 * path.depth) :
+            onBranch ? 1.36 : sideView ? profileSize :
             Math.min(size,1.30) * (1 - growth) + size * growth;
         group.scale.set(scale, scale, 1);
         // Use the camera frustum, including the width of the entire portrait.
@@ -951,6 +972,9 @@ NAF.Stage3D = (function () {
             group.position.set(stop*.09,0,Z.barn-DOOR_W-.25);
         } else if (onSand) {
             group.position.set(stop,0,ANIMAL_Z_OUT);
+        } else if (path) {
+            group.position.x = restX * path.offset;
+            group.position.z = ANIMAL_Z_IN + (ANIMAL_Z_OUT - ANIMAL_Z_IN) * path.depth;
         } else if (leaving) {
             // Stay in front of the doors at full size until the tail is clear.
             group.position.x = stop - (edge + stop) * travel * (.85 + .15 * travel);
@@ -980,13 +1004,14 @@ NAF.Stage3D = (function () {
             (moving || !contact) && Math.abs(swing) > .32 * amp
                 ? (swing > 0 ? 'stepLeft' : 'stepRight') : expression;
         displayPose(frame);
-        const hop = jump ? .42 * jump.lift * amp : 0;
+        const hop = jump ? (path ? .32 : .42) * jump.lift * amp : 0;
         const greeting = Math.sin(Math.PI * anim.pop) * amp;
         const compression = sideView || onBranch || onSand ? 0 : .032 * greeting + (contact ? .018 * Math.abs(swing) : 0);
         const width = onBranch ? 1.5 : 1 + compression * .6, height = 1 - compression;
         const feet = 3.6 * (footline[frame] - .5);
+        const flightHeight = path ? 2.9 + .7 * path.depth : 3.6;
         const center = onBranch ? 2.74/scale : contact ? feet * height + hop + (water ? .03 / scale : 0) :
-            (water ? reefBand * .5 : 3.6) / scale + wave * .095 * amp;
+            (water ? reefBand * .5 : flightHeight) / scale + wave * .095 * amp;
         const angle = contact ? 0 : swing * .045;
         nodes.animal.position.y = center;
         nodes.animal.rotation.z = angle;
@@ -1003,7 +1028,7 @@ NAF.Stage3D = (function () {
         nodes.contact.visible = !onBranch && (contact || !water) && preset !== 'contrast';
         nodes.contact.material.opacity = opacity * (airborne ? .14 : .54 - hop * .75) * (onSand?p:1);
         nodes.contact.scale.x = 1 - hop * .4;
-        if (leaving && (onBranch ? anim.door===0 && !anim.doorTarget : p <= .001)) group.visible = false;
+        if (leaving && (onBranch || throughDoor ? anim.door===0 && !anim.doorTarget : p <= .001)) group.visible = false;
     }
 
     let last = 0;
@@ -1159,7 +1184,7 @@ NAF.Stage3D = (function () {
         CAM_Z_REST = CAM_Z_DOLLY + DOLLY_RANGE;
         // Leave room above the controls and below the stamp row on resize.
         reefBand = span * 2 * (CAM_Z_REST - ANIMAL_Z_OUT) * tanHalf;
-        frameReef();
+        frameBackdrop();
     }
 
     /**
@@ -1200,7 +1225,7 @@ NAF.Stage3D = (function () {
         // Widen the field of view on a tall screen so the barn still fits.
         camera.fov = camera.aspect < 1 ? 56 : 40;
         camera.updateProjectionMatrix();
-        frameReef();
+        frameBackdrop();
     }
 
     function destroy() {

@@ -262,8 +262,9 @@ NAF.Reveal = (function () {
         // off in the middle of its own sentence.
         contentUntil = Date.now() + contentEnd;
 
-        // Beat 7 - most visitors leave to the left. Close the gates around
-        // the sloth and let the sea grass cover the three seabed visitors.
+        // Beat 7 - profile visitors leave to the left. Front-facing friends
+        // go back inside before the doors close. The sloth stays on its
+        // branch and sea grass covers the three stationary seabed visitors.
         //
         // awayAt above covers this reveal's OWN caption, but not one that
         // arrived on top of it: filling the board speaks and shows a cheer of
@@ -281,8 +282,10 @@ NAF.Reveal = (function () {
             // walk off mid-sentence whenever that was the longer of the two.
             const left = Math.max(NAF.UI.bannerBusyMs(), NAF.Voice.busyMs());
             if (left > 0) { at(left + 200, goAway); return; }
-            const exitMs = perched ? doorMs : S.get('moves') === 'still' ? 900 : NAF.Friends.onReef(a.id) ? 1500 : 2600;
-            const closeAt = perched ? 0 : exitMs - 200;
+            const retreat = !water && NAF.Friends.returnsThroughDoor(a);
+            const still = S.get('moves') === 'still';
+            const exitMs = perched ? doorMs : still ? 900 : retreat ? 1250 : NAF.Friends.onReef(a.id) ? 1500 : 2600;
+            const closeAt = perched ? 0 : retreat && !still ? exitMs : exitMs - 200;
             stage.putAway(exitMs);
             if (steps) NAF.Audio.play('footsteps', 0.55);
             at(closeAt, function () {

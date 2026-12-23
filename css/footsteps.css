@@ -89,6 +89,21 @@
 }
 .s2d[data-side-view="yes"].s2d-out { --profile-fade:.2; }
 
+/* Keep the opening centered behind a front-facing visitor. Only the outdoor
+   stop can be offset. The doors cover the visitor before the stage hides it. */
+.s2d[data-doorway="yes"].s2d-at-left { --door-stop:-15%; }
+.s2d[data-doorway="yes"].s2d-at-right { --door-stop:15%; }
+.s2d[data-doorway="yes"][data-gait][data-moves].s2d-out .s2d-animal-wrap {
+    margin-left:-23%;
+    left:calc(50% + var(--door-stop, 0%) * var(--door-offset, 0));
+    bottom:calc(19% - 15.6% * var(--door-depth, 0));
+    scale:calc(var(--animal-scale) * (.56 + .44 * var(--door-depth, 0)));
+    transition:none;
+}
+.s2d[data-doorway="yes"][data-gait="fly"][data-moves].s2d-out .s2d-animal-wrap {
+    bottom:48%;
+}
+
 /* In open water the safe area still positions the portrait. The only clip
    is the edge of the viewport, so a swimmer can cross the entire scene. */
 .s2d[data-doors="swim"] .s2d-barn { overflow:visible; }

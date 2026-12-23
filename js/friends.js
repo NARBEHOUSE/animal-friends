@@ -736,6 +736,10 @@ NAF.Friends = (() => {
     // These animals stay on the seabed. Their expressions and local movement
     // continue between the opening and closing of the foreground kelp.
     const onReef=id=>id==='oyster'||id==='seasnail'||id==='starfish';
+    // Route by the direction of the artwork, independently of the gait.
+    // The frog uses the same stride atlas as the side-facing rabbit, while
+    // the owl shares a wing cycle with the side-facing eagle and parrot.
+    const returnsThroughDoor=a=>!a.art?.idle && ['frog','owl','bee','butterfly'].includes(a.id);
     // Open and close the same foreground fronds around a stationary visitor.
     // Both renderers reuse the poses for the current reveal only.
     const covers=12;
@@ -807,5 +811,5 @@ NAF.Friends = (() => {
         return baselines.get(art);
     }
     const perch=pose=>paint('sloth',pose,512,true);
-    return { portrait, motion, ground, sideView, flaps, cycle, posesFor, waterFrame, has, onReef, kelpFrames, kelpFrame, perch };
+    return { portrait, motion, ground, sideView, flaps, cycle, posesFor, waterFrame, has, onReef, returnsThroughDoor, kelpFrames, kelpFrame, perch };
 })();

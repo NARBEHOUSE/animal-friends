@@ -819,13 +819,15 @@ NAF.Scenery = (function () {
      * either side, which is what gives the yard a boundary.
      */
     function fence() {
-        const W = 1400, H = 96;
+        // Both the menu and the wide Farm view tile this strip. End on a full
+        // picket interval so the posts keep their spacing across each join.
+        const pitch = 30, wide = 15;
+        const W = 46 * pitch, H = 96;
         const c = canvas(W, H);
         const ctx = c.getContext('2d');
         ctx.clearRect(0, 0, W, H);
 
         const cream = '#fff8ec', edge = 'rgba(58,40,26,0.55)';
-        const pitch = 30, wide = 15;
 
         ctx.fillStyle = cream;
         ctx.fillRect(0, 40, W, 9);
