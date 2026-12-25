@@ -46,11 +46,10 @@ NAF.UI = (function () {
      * One sentence per line, because each line is queued as its own utterance
      * and a full stop is where a voice should draw breath.
      */
-    const HELP_LINES = [
+    const helpLines = () => [
         'Choose a place to visit: the barn, the aquarium or the safari.',
         'Then choose to open it. An animal comes out to say hello.',
-        '*Tap Space* to move the highlight. *Hold Space* to go back.',
-        '*Enter* chooses what is highlighted.',
+        window.NarbeSwitchInput.menuHint(),
         'Choose *Pause* to stop and change things.',
         'In *Settings* you can toggle the sounds and music on or off, and change ' +
             'highlight settings and more.',
@@ -460,7 +459,7 @@ NAF.UI = (function () {
         el.menuDoors = node('div', 'book-map', menuCard);
         el.menuList = node('div', 'book-places', el.menuDoors);
         el.menuUtil = node('div', 'book-links', el.menuDoors);
-        node('p', 'naf-hint', menuCard, 'Space to move   ·   Hold Space to scan back   ·   Enter to choose');
+        el.menuHint = node('p', 'naf-hint', menuCard);
 
         el.modes = node('div', 'naf-overlay naf-modes', el.root);
         bubbleLayer(el.modes);
@@ -471,7 +470,7 @@ NAF.UI = (function () {
         el.modesTitle = el.modes.querySelector('.naf-title-above');
         el.modesSub = roofCta(el.modesFrame, 'Which way would you like to play?');
         el.modesList = node('div', 'naf-list naf-doors', modesCard);
-        node('p', 'naf-hint', modesCard, 'Tap Space = next · hold Space = back · Enter = choose');
+        el.modesHint = node('p', 'naf-hint', modesCard);
 
         el.settings = node('div', 'naf-overlay naf-settings', el.root);
         const setCard = node('div', 'naf-card', el.settings);
@@ -493,10 +492,6 @@ NAF.UI = (function () {
         el.helpTitle = node('button', 'naf-title naf-title-btn', helpCard, 'How to Play');
         el.helpTitle.type = 'button';
         el.helpBody = node('div', 'naf-help-body', helpCard);
-        // Printed from the same lines that get read aloud - see HELP_LINES.
-        el.helpBody.innerHTML = HELP_LINES.map(function (line) {
-            return '<p>' + line.replace(/\*(.+?)\*/g, '<b>$1</b>') + '</p>';
-        }).join('');
         el.helpList = node('div', 'naf-list', helpCard);
 
         el.pauseBtn.addEventListener('click', function () {
@@ -885,6 +880,7 @@ NAF.UI = (function () {
     }
 
     function show(name) {
+        if (name === 'menu' || name === 'modes') el.menuHint.textContent = el.modesHint.textContent = window.NarbeSwitchInput.menuHint();
         screen = name;
         // Leaving Settings always drops the name panel, so it can never be the
         // thing waiting when the player next opens Settings.
@@ -1247,6 +1243,7 @@ NAF.UI = (function () {
     }
 
     function renderHelp() {
+        el.helpBody.innerHTML = helpLines().map(line => '<p>' + line.replace(/\*(.+?)\*/g, '<b>$1</b>') + '</p>').join('');
         el.helpList.innerHTML = '';
         const b = menuButton(el.helpList, 'Back', 'exit', 'slate');
         b.dataset.help = 'back';
@@ -1259,7 +1256,7 @@ NAF.UI = (function () {
                 id: 'help:read',
                 el: el.helpTitle,
                 speak: 'How to play. Choose this to hear the directions.',
-                action: function () { readAloud(HELP_LINES); }
+                action: function () { readAloud(helpLines()); }
             },
             {
                 id: 'help:back',
@@ -1335,12 +1332,10 @@ NAF.UI = (function () {
             {
                 label: 'Auto Scan', value: autoScanOn() ? 'On — One Switch' : 'Off — Two Switches',
                 speak: function () {
-                    return autoScanOn()
-                        ? 'Auto scan on. One switch. The highlight moves by itself and Enter chooses.'
-                        : 'Auto scan off. Two switches. Space moves the highlight, Enter chooses.';
+                    return window.NarbeSwitchInput.autoHint();
                 },
                 action: function () {
-                    try { window.NarbeScanManager.toggleAutoScan(); } catch (e) { /* no scan manager */ }
+                    try { window.NarbeScanManager.toggleAutoScan({refresh() { renderSettings(); NAF.Input.refresh(false); }}); } catch (e) { /* no scan manager */ }
                     NAF.Input.restartAutoScan();
                 }
             },
